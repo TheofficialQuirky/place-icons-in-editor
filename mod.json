@@ -1,22 +1,23 @@
 {
-	"geode": "6.1.0",
+	"geode": "6.2.0",
 	"gd": {
 		"win": "2.2091",
 		"android": "2.2091",
 		"mac": "2.2091",
 		"ios": "2.2091"
 	},
-	"id": "theofficialquirky.taste-the-rainbow",
-	"name": "Taste the Rainbow",
+	"id": "theofficialquirky.place-icons-in-editor",
+	"name": "Place Icons in Editor",
 	"version": "v1.0.1",
 	"developer": "theofficialquirky",
-	"description": "Randomly hue-shifts all UI elements. wowzers",
-	"repository": "https://github.com/theofficialquirky/taste-the-rainbow",
+	"description": "Lets you place icons in editor",
+	"repository": "https://github.com/theofficialquirky/place-icons-in-editor",
 	"tags": [
-		"joke",
-		"interface",
-		"customization"
-	],
+    	"editor",
+    	"utility",
+    	"customization",
+    	"offline"
+	]
 	"dependencies": {
 		"geode.node-ids": ">=v1.23.3"
 	}
