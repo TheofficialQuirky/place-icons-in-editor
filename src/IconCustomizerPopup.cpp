@@ -1,4 +1,5 @@
 #include "IconCustomizerPopup.hpp"
+using namespace geode::prelude;
 namespace {
     constexpr const char* MODE_BTN_SPRITES_OFF[] = {
         "gj_iconBtn_off_001.png", "gj_shipBtn_off_001.png",
