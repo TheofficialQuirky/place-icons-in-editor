@@ -19,6 +19,11 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
         obj->m_isNoTouch = true;
         obj->m_isHide = true;
         obj->setOpacity(0);
+        obj->setVisible(false);
+        if (obj->m_colorSprite) {
+            obj->m_colorSprite->setOpacity(0);
+            obj->m_colorSprite->setVisible(false);
+        }
     }
     void syncSpriteTransform(TrackedIcon& item) {
         if (!item.anchor || !item.sprite) return;
@@ -89,7 +94,10 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
         if (!GameManager::sharedState()->getGameVariable("0045")) return;
         for (auto const& [uid, item] : m_fields->m_icons) {
             if (!item.anchor || !item.anchor->getParent()) continue;
-            float base = item.cfg.isMini ? 18.f : 30.f;
+            bool isWave = (item.cfg.gamemode == 4);
+            float base = isWave
+                ? (item.cfg.isMini ? 6.f : 10.f)
+                : (item.cfg.isMini ? 18.f : 30.f);
             float hw = (base * std::abs(item.anchor->getScaleX())) / 2.f;
             float hh = (base * std::abs(item.anchor->getScaleY())) / 2.f;
             auto pos = item.anchor->getPosition();
@@ -100,15 +108,17 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
                 {pos.x + hw, pos.y - hh}
             };
             m_debugDrawNode->drawPolygon(outer, 4, {1.f, 0.f, 0.f, 0.15f}, 0.75f, {1.f, 0.f, 0.f, 1.f});
-            float ihw = hw * 0.3f;
-            float ihh = hh * 0.3f;
-            CCPoint inner[4] = {
-                {pos.x - ihw, pos.y - ihh},
-                {pos.x - ihw, pos.y + ihh},
-                {pos.x + ihw, pos.y + ihh},
-                {pos.x + ihw, pos.y - ihh}
-            };
-            m_debugDrawNode->drawPolygon(inner, 4, {0.f, 0.4f, 1.f, 0.25f}, 0.75f, {0.f, 0.5f, 1.f, 1.f});
+            if (!isWave) {
+                float ihw = hw * 0.3f;
+                float ihh = hh * 0.3f;
+                CCPoint inner[4] = {
+                    {pos.x - ihw, pos.y - ihh},
+                    {pos.x - ihw, pos.y + ihh},
+                    {pos.x + ihw, pos.y + ihh},
+                    {pos.x + ihw, pos.y - ihh}
+                };
+                m_debugDrawNode->drawPolygon(inner, 4, {0.f, 0.4f, 1.f, 0.25f}, 0.75f, {0.f, 0.5f, 1.f, 1.f});
+            }
         }
     }
 };
@@ -119,17 +129,17 @@ class $modify(PlaceIconPlayLayer, PlayLayer) {
         return true;
     }
 };
-static bool s_placingCustomIcon = false;
 class $modify(PlaceIconEditorLayer, LevelEditorLayer) {
     bool init(GJGameLevel* level, bool noUI) {
-        s_placingCustomIcon = false;
         if (!LevelEditorLayer::init(level, noUI)) return false;
         static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(this))->loadSavedIconsForLevel();
         return true;
     }
     GameObject* createObject(int objectID, CCPoint position, bool noUndo) {
-        auto* obj = LevelEditorLayer::createObject(objectID, position, noUndo);
-        if (obj && objectID == ANCHOR_OBJ_ID && s_placingCustomIcon) {
+        bool isCustom = (objectID == CUSTOM_BTN_ID);
+        int realID = isCustom ? ANCHOR_OBJ_ID : objectID;
+        auto* obj = LevelEditorLayer::createObject(realID, position, noUndo);
+        if (obj && isCustom) {
             auto* sync = static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(this));
             sync->attachIcon(obj, PlacedIconConfig{});
             sync->saveAllIcons();
@@ -164,9 +174,6 @@ class $modify(PlaceIconEditorLayer, LevelEditorLayer) {
     }
 };
 class $modify(PlaceIconEditorUI, EditorUI) {
-    struct Fields {
-        Ref<CreateMenuItem> m_customBtn;
-    };
     IconSyncLayer* syncLayer() {
         return static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(m_editorLayer));
     }
@@ -175,7 +182,8 @@ class $modify(PlaceIconEditorUI, EditorUI) {
         if (m_createButtonBars && m_createButtonBars->count() > 5) {
             if (auto* orbsBar = typeinfo_cast<EditButtonBar*>(m_createButtonBars->objectAtIndex(5))) {
                 auto* btn = this->getCreateBtn(ANCHOR_OBJ_ID, 4);
-                m_fields->m_customBtn = btn;
+                btn->m_objectID = CUSTOM_BTN_ID;
+                btn->setTag(CUSTOM_BTN_ID);
                 if (auto* btnSpr = typeinfo_cast<ButtonSprite*>(btn->getNormalImage())) {
                     if (btnSpr->m_subSprite) btnSpr->m_subSprite->setVisible(false);
                     auto preview = SimplePlayer::create(1);
@@ -197,11 +205,6 @@ class $modify(PlaceIconEditorUI, EditorUI) {
             }
         }
         return true;
-    }
-    void onCreateButton(CCObject* sender) {
-        bool isOurs = (sender && sender == m_fields->m_customBtn);
-        EditorUI::onCreateButton(sender);
-        s_placingCustomIcon = isOurs && (m_selectedObjectIndex == ANCHOR_OBJ_ID);
     }
     void moveObject(GameObject* obj, CCPoint offset) {
         EditorUI::moveObject(obj, offset);
