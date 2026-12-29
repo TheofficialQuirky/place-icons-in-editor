@@ -19,6 +19,8 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
     void hideAnchor(GameObject* obj) {
         obj->m_isNoTouch = true;
         obj->m_isHide = true;
+        obj->m_isDontDraw = true;
+        obj->setOpacity(0);
         obj->setVisible(false);
         if (auto* textObj = typeinfo_cast<TextGameObject*>(obj)) {
             textObj->updateTextObject("", false);
@@ -42,9 +44,15 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
         GLubyte anchorAlpha = item.anchor->getOpacity();
         this->hideAnchor(item.anchor);
         float mult = item.cfg.isMini ? 0.6f : 1.0f;
+        float rotX = item.anchor->getRotationX();
+        float rotY = item.anchor->getRotationY();
+        if (rotX == 0.f && rotY == 0.f && item.anchor->m_orientedBox) {
+            rotX = item.anchor->m_orientedBox->m_angle;
+            rotY = rotX;
+        }
         item.sprite->setPosition(item.anchor->getPosition());
-        item.sprite->setRotationX(item.anchor->getRotationX());
-        item.sprite->setRotationY(item.anchor->getRotationY());
+        item.sprite->setRotationX(rotX);
+        item.sprite->setRotationY(rotY);
         item.sprite->setScaleX(item.anchor->getScaleX() * mult * (item.anchor->isFlipX() ? -1.f : 1.f));
         item.sprite->setScaleY(item.anchor->getScaleY() * mult * (item.anchor->isFlipY() ? -1.f : 1.f));
         if (item.sprite->getZOrder() != item.anchor->getZOrder() + 1) {
@@ -61,7 +69,6 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
                 if (!onActiveLayer) targetAlpha = 60;
             }
         }
-        this->setPlayerOpacity(item.sprite, targetAlpha);
         this->setPlayerOpacity(item.sprite, targetAlpha);
     }
     void syncAllTracked() {
