@@ -304,12 +304,14 @@ class $modify(PlaceIconEditorUI, EditorUI) {
     }
     GameObject* createObject(int objectID, CCPoint position) {
         bool isCustom = (objectID == CUSTOM_BTN_ID);
-        if (isCustom && m_editorLayer && this->syncLayer()->hasIconAtPosition(position)) {
-            return nullptr;
-        }
+        bool alreadyOccupied = isCustom && m_editorLayer && this->syncLayer()->hasIconAtPosition(position);
         int realID = isCustom ? ANCHOR_OBJ_ID : objectID;
         auto* obj = EditorUI::createObject(realID, position);
         if (obj && isCustom && m_editorLayer) {
+            if (alreadyOccupied) {
+                m_editorLayer->removeSpecial(obj);
+                return obj;
+            }
             auto* sync = this->syncLayer();
             sync->attachIcon(obj, PlacedIconConfig{});
             sync->saveAllIcons();
