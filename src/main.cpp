@@ -7,7 +7,7 @@
 
 using namespace geode::prelude;
 
-static constexpr int ANCHOR_OBJ_ID = 1751;
+static constexpr int ANCHOR_OBJ_ID = 211;
 
 struct PlacedIconConfig {
     int gamemode = 0;
@@ -55,9 +55,19 @@ static constexpr IconType MODE_TYPES[] = {
     IconType::Wave, IconType::Robot, IconType::Spider, IconType::Swing
 };
 
-static constexpr const char* MODE_NAMES[] = {
-    "Cube", "Ship", "Ball", "UFO", "Wave", "Robot", "Spider", "Swing"
-};
+static int getMaxIconsForMode(int mode) {
+    auto gm = GameManager::sharedState();
+    switch (mode) {
+        case 1: return gm->countForType(IconType::Ship);
+        case 2: return gm->countForType(IconType::Ball);
+        case 3: return gm->countForType(IconType::Ufo);
+        case 4: return gm->countForType(IconType::Wave);
+        case 5: return gm->countForType(IconType::Robot);
+        case 6: return gm->countForType(IconType::Spider);
+        case 7: return gm->countForType(IconType::Swing);
+        default: return gm->countForType(IconType::Cube);
+    }
+}
 
 static std::string getLevelKey(GJGameLevel* level) {
     if (!level) return "icons_temp";
@@ -94,113 +104,201 @@ protected:
     int m_targetUID = 0;
     GJBaseGameLayer* m_gameLayer = nullptr;
 
+    int m_iconPage = 0;
+    int m_activeColorSlot = 0;
+
     SimplePlayer* m_preview = nullptr;
-    CCLabelBMFont* m_modeLabel = nullptr;
-    CCLabelBMFont* m_idLabel = nullptr;
-    CCLabelBMFont* m_col1Label = nullptr;
-    CCLabelBMFont* m_col2Label = nullptr;
-    CCLabelBMFont* m_glowLabel = nullptr;
+    CCMenu* m_modeMenu = nullptr;
+    CCMenu* m_iconGridMenu = nullptr;
+    CCMenu* m_colorGridMenu = nullptr;
+    CCLabelBMFont* m_pageLabel = nullptr;
     CCMenuItemToggler* m_glowToggle = nullptr;
 
-    void addRow(const char* name, float y, int tag, CCLabelBMFont*& labelOut) {
-        auto size = m_mainLayer->getContentSize();
-
-        auto title = CCLabelBMFont::create(name, "goldFont.fnt");
-        title->setScale(0.55f);
-        title->setAnchorPoint({0.f, 0.5f});
-        title->setPosition({32.f, y});
-        m_mainLayer->addChild(title);
-
-        auto menu = CCMenu::create();
-        menu->setPosition({size.width - 95.f, y});
-        m_mainLayer->addChild(menu);
-
-        auto leftSpr = CCSprite::createWithSpriteFrameName("edit_leftBtn_001.png");
-        leftSpr->setScale(0.8f);
-        auto leftBtn = CCMenuItemSpriteExtra::create(leftSpr, this, menu_selector(IconCustomizerPopup::onStep));
-        leftBtn->setTag(-tag);
-        leftBtn->setPosition({-55.f, 0.f});
-        menu->addChild(leftBtn);
-
-        labelOut = CCLabelBMFont::create("", "bigFont.fnt");
-        labelOut->setScale(0.45f);
-        labelOut->setPosition({0.f, 0.f});
-        menu->addChild(labelOut);
-
-        auto rightSpr = CCSprite::createWithSpriteFrameName("edit_rightBtn_001.png");
-        rightSpr->setScale(0.8f);
-        auto rightBtn = CCMenuItemSpriteExtra::create(rightSpr, this, menu_selector(IconCustomizerPopup::onStep));
-        rightBtn->setTag(tag);
-        rightBtn->setPosition({55.f, 0.f});
-        menu->addChild(rightBtn);
-    }
-
     bool init(GJBaseGameLayer* gameLayer, int uid, PlacedIconConfig cfg) {
-        if (!Popup::init(360.f, 250.f)) return false;
+        if (!Popup::init(420.f, 285.f)) return false;
 
         m_gameLayer = gameLayer;
         m_targetUID = uid;
         m_cfg = cfg;
+        m_iconPage = std::max(0, (m_cfg.iconID - 1) / 14);
         this->setTitle("Customize Placed Icon");
 
         auto size = m_mainLayer->getContentSize();
+
         m_preview = SimplePlayer::create(1);
-        m_preview->setPosition({size.width / 2.f, size.height - 58.f});
+        m_preview->setPosition({55.f, size.height - 54.f});
         m_mainLayer->addChild(m_preview);
 
-        this->addRow("Gamemode:", 152.f, 1, m_modeLabel);
-        this->addRow("Icon ID:", 128.f, 2, m_idLabel);
-        this->addRow("Color 1:", 104.f, 3, m_col1Label);
-        this->addRow("Color 2:", 80.f, 4, m_col2Label);
-        this->addRow("Glow Color:", 56.f, 5, m_glowLabel);
+        m_modeMenu = CCMenu::create();
+        m_modeMenu->setPosition({245.f, size.height - 46.f});
+        m_mainLayer->addChild(m_modeMenu);
+
+        for (int i = 0; i < 8; ++i) {
+            auto sp = SimplePlayer::create(1);
+            sp->updatePlayerFrame(1, MODE_TYPES[i]);
+            sp->setScale(0.55f);
+            auto spr = ButtonSprite::create(sp, 26, true, 26, "GJ_button_01.png", 1.f);
+            auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(IconCustomizerPopup::onSelectMode));
+            btn->setTag(i);
+            btn->setPosition({(i - 3.5f) * 34.f, 0.f});
+            m_modeMenu->addChild(btn);
+        }
+
+        m_iconGridMenu = CCMenu::create();
+        m_iconGridMenu->setPosition({size.width / 2.f, size.height - 108.f});
+        m_mainLayer->addChild(m_iconGridMenu);
+
+        auto pageMenu = CCMenu::create();
+        pageMenu->setPosition({size.width / 2.f, size.height - 152.f});
+        m_mainLayer->addChild(pageMenu);
+
+        auto prevSpr = CCSprite::createWithSpriteFrameName("edit_leftBtn_001.png");
+        prevSpr->setScale(0.75f);
+        auto prevBtn = CCMenuItemSpriteExtra::create(prevSpr, this, menu_selector(IconCustomizerPopup::onPrevPage));
+        prevBtn->setPosition({-65.f, 0.f});
+        pageMenu->addChild(prevBtn);
+
+        m_pageLabel = CCLabelBMFont::create("Page 1", "bigFont.fnt");
+        m_pageLabel->setScale(0.38f);
+        pageMenu->addChild(m_pageLabel);
+
+        auto nextSpr = CCSprite::createWithSpriteFrameName("edit_rightBtn_001.png");
+        nextSpr->setScale(0.75f);
+        auto nextBtn = CCMenuItemSpriteExtra::create(nextSpr, this, menu_selector(IconCustomizerPopup::onNextPage));
+        nextBtn->setPosition({65.f, 0.f});
+        pageMenu->addChild(nextBtn);
+
+        auto slotMenu = CCMenu::create();
+        slotMenu->setPosition({size.width / 2.f, 106.f});
+        m_mainLayer->addChild(slotMenu);
+
+        const char* slotNames[3] = {"Color 1", "Color 2", "Glow Col"};
+        for (int s = 0; s < 3; ++s) {
+            auto spr = ButtonSprite::create(slotNames[s], "goldFont.fnt", "GJ_button_04.png", 0.55f);
+            auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(IconCustomizerPopup::onSelectColorSlot));
+            btn->setTag(s);
+            btn->setPosition({(s - 1) * 85.f, 0.f});
+            slotMenu->addChild(btn);
+        }
+
+        m_colorGridMenu = CCMenu::create();
+        m_colorGridMenu->setPosition({size.width / 2.f, 64.f});
+        m_mainLayer->addChild(m_colorGridMenu);
+
+        auto gm = GameManager::sharedState();
+        for (int c = 0; c < 54; ++c) {
+            int row = c / 18;
+            int col = c % 18;
+            auto swatch = CCSprite::createWithSpriteFrameName("GJ_colorBtn_001.png");
+            swatch->setColor(gm->colorForIdx(c));
+            swatch->setScale(0.52f);
+            auto btn = CCMenuItemSpriteExtra::create(swatch, this, menu_selector(IconCustomizerPopup::onPickColor));
+            btn->setTag(c);
+            btn->setPosition({(col - 8.5f) * 20.f, (1 - row) * 20.f});
+            m_colorGridMenu->addChild(btn);
+        }
 
         auto bottomMenu = CCMenu::create();
-        bottomMenu->setPosition({size.width / 2.f, 24.f});
+        bottomMenu->setPosition({size.width / 2.f, 22.f});
         m_mainLayer->addChild(bottomMenu);
 
         m_glowToggle = CCMenuItemToggler::createWithStandardSprites(
-            this, menu_selector(IconCustomizerPopup::onToggleGlow), 0.65f
+            this, menu_selector(IconCustomizerPopup::onToggleGlow), 0.6f
         );
         m_glowToggle->toggle(m_cfg.hasGlow);
-        m_glowToggle->setPosition({-125.f, 0.f});
+        m_glowToggle->setPosition({-150.f, 0.f});
         bottomMenu->addChild(m_glowToggle);
 
         auto glowText = CCLabelBMFont::create("Glow", "bigFont.fnt");
-        glowText->setScale(0.4f);
-        glowText->setPosition({-92.f, 0.f});
+        glowText->setScale(0.38f);
+        glowText->setPosition({-120.f, 0.f});
         bottomMenu->addChild(glowText);
 
         auto miniToggle = CCMenuItemToggler::createWithStandardSprites(
-            this, menu_selector(IconCustomizerPopup::onToggleMini), 0.65f
+            this, menu_selector(IconCustomizerPopup::onToggleMini), 0.6f
         );
         miniToggle->toggle(m_cfg.isMini);
-        miniToggle->setPosition({-45.f, 0.f});
+        miniToggle->setPosition({-75.f, 0.f});
         bottomMenu->addChild(miniToggle);
 
         auto miniText = CCLabelBMFont::create("Mini", "bigFont.fnt");
-        miniText->setScale(0.4f);
-        miniText->setPosition({-15.f, 0.f});
+        miniText->setScale(0.38f);
+        miniText->setPosition({-48.f, 0.f});
         bottomMenu->addChild(miniText);
 
-        auto copySpr = ButtonSprite::create("Use My Icon", "goldFont.fnt", "GJ_button_04.png", 0.65f);
+        auto copySpr = ButtonSprite::create("Use My Icon", "goldFont.fnt", "GJ_button_04.png", 0.6f);
         auto copyBtn = CCMenuItemSpriteExtra::create(copySpr, this, menu_selector(IconCustomizerPopup::onUseMyIcon));
-        copyBtn->setPosition({85.f, 0.f});
+        copyBtn->setPosition({105.f, 0.f});
         bottomMenu->addChild(copyBtn);
 
+        this->rebuildIconGrid();
         this->syncUI();
         return true;
     }
 
-    void onStep(CCObject* sender) {
-        int tag = sender->getTag();
-        int step = tag > 0 ? 1 : -1;
-        switch (std::abs(tag)) {
-            case 1: m_cfg.gamemode = (m_cfg.gamemode + step + 8) % 8; break;
-            case 2: m_cfg.iconID = std::max(1, m_cfg.iconID + step); break;
-            case 3: m_cfg.primaryColor = (m_cfg.primaryColor + step + 107) % 107; break;
-            case 4: m_cfg.secondaryColor = (m_cfg.secondaryColor + step + 107) % 107; break;
-            case 5: m_cfg.glowColor = (m_cfg.glowColor + step + 107) % 107; break;
+    void rebuildIconGrid() {
+        m_iconGridMenu->removeAllChildren();
+        int maxIcons = std::max(1, getMaxIconsForMode(m_cfg.gamemode));
+        int maxPages = (maxIcons + 13) / 14;
+        m_iconPage = std::clamp(m_iconPage, 0, std::max(0, maxPages - 1));
+
+        int startID = m_iconPage * 14 + 1;
+        for (int i = 0; i < 14; ++i) {
+            int id = startID + i;
+            if (id > maxIcons) break;
+
+            int row = i / 7;
+            int col = i % 7;
+
+            auto sp = SimplePlayer::create(id);
+            sp->updatePlayerFrame(id, MODE_TYPES[std::clamp(m_cfg.gamemode, 0, 7)]);
+            sp->setScale(0.75f);
+
+            auto btn = CCMenuItemSpriteExtra::create(sp, this, menu_selector(IconCustomizerPopup::onPickIcon));
+            btn->setTag(id);
+            btn->setPosition({(col - 3.f) * 44.f, (0.5f - row) * 34.f});
+            m_iconGridMenu->addChild(btn);
         }
+
+        m_pageLabel->setString(("Page " + std::to_string(m_iconPage + 1) + "/" + std::to_string(std::max(1, maxPages))).c_str());
+    }
+
+    void onSelectMode(CCObject* sender) {
+        m_cfg.gamemode = sender->getTag();
+        m_cfg.iconID = 1;
+        m_iconPage = 0;
+        this->rebuildIconGrid();
+        this->syncUI();
+    }
+
+    void onPrevPage(CCObject*) {
+        m_iconPage = std::max(0, m_iconPage - 1);
+        this->rebuildIconGrid();
+    }
+
+    void onNextPage(CCObject*) {
+        int maxIcons = std::max(1, getMaxIconsForMode(m_cfg.gamemode));
+        int maxPages = (maxIcons + 13) / 14;
+        if (m_iconPage + 1 < maxPages) {
+            m_iconPage++;
+            this->rebuildIconGrid();
+        }
+    }
+
+    void onPickIcon(CCObject* sender) {
+        m_cfg.iconID = sender->getTag();
+        this->syncUI();
+    }
+
+    void onSelectColorSlot(CCObject* sender) {
+        m_activeColorSlot = sender->getTag();
+    }
+
+    void onPickColor(CCObject* sender) {
+        int colorIdx = sender->getTag();
+        if (m_activeColorSlot == 0) m_cfg.primaryColor = colorIdx;
+        else if (m_activeColorSlot == 1) m_cfg.secondaryColor = colorIdx;
+        else m_cfg.glowColor = colorIdx;
         this->syncUI();
     }
 
@@ -232,7 +330,9 @@ protected:
             default: m_cfg.iconID = gm->getPlayerFrame(); break;
         }
 
+        m_iconPage = std::max(0, (m_cfg.iconID - 1) / 14);
         m_glowToggle->toggle(m_cfg.hasGlow);
+        this->rebuildIconGrid();
         this->syncUI();
     }
 
@@ -290,7 +390,7 @@ class $modify(IconSyncBaseLayer, GJBaseGameLayer) {
         m_fields->m_seenIDs.clear();
 
         for (auto* obj : CCArrayExt<GameObject*>(m_objects)) {
-            if (!obj || obj->m_objectID != ANCHOR_OBJ_ID) continue;
+            if (!obj || !obj->getParent() || obj->m_objectID != ANCHOR_OBJ_ID) continue;
 
             int uid = obj->m_uniqueID;
             auto cfgIt = m_fields->m_configs.find(uid);
@@ -314,17 +414,19 @@ class $modify(IconSyncBaseLayer, GJBaseGameLayer) {
                 }
             }
 
+            obj->m_isNoTouch = true;
+            obj->setOpacity(0);
+
             auto const& cfg = cfgIt->second;
             auto& sprite = m_fields->m_sprites[uid];
             if (!sprite || m_fields->m_forceRefresh) {
-                if (sprite) sprite->removeFromParent();
+                if (sprite && sprite->getParent()) sprite->removeFromParent();
                 auto sp = SimplePlayer::create(cfg.iconID);
                 applyIconStyle(sp, cfg);
                 m_objectLayer->addChild(sp, obj->getZOrder() + 1);
                 sprite = sp;
             }
 
-            obj->setOpacity(0);
             float mult = cfg.isMini ? 0.6f : 1.0f;
             sprite->setPosition(obj->getPosition());
             sprite->setRotation(obj->getRotation());
@@ -337,7 +439,9 @@ class $modify(IconSyncBaseLayer, GJBaseGameLayer) {
 
         for (auto it = m_fields->m_sprites.begin(); it != m_fields->m_sprites.end();) {
             if (!m_fields->m_seenIDs.contains(it->first)) {
-                if (it->second) it->second->removeFromParent();
+                if (it->second && it->second->getParent()) {
+                    it->second->removeFromParent();
+                }
                 m_fields->m_configs.erase(it->first);
                 m_fields->m_coordKeys.erase(it->first);
                 m_fields->m_dirty = true;
@@ -355,7 +459,7 @@ class $modify(IconSyncBaseLayer, GJBaseGameLayer) {
         if (!m_isEditor || !m_debugDrawNode || !m_objects || !m_level) return;
 
         for (auto* obj : CCArrayExt<GameObject*>(m_objects)) {
-            if (!obj || obj->m_objectID != ANCHOR_OBJ_ID) continue;
+            if (!obj || !obj->getParent() || obj->m_objectID != ANCHOR_OBJ_ID) continue;
             auto cfgIt = m_fields->m_configs.find(obj->m_uniqueID);
             if (cfgIt == m_fields->m_configs.end()) continue;
 
@@ -386,18 +490,11 @@ class $modify(IconSyncBaseLayer, GJBaseGameLayer) {
 };
 
 void IconCustomizerPopup::syncUI() {
-    int mode = std::clamp(m_cfg.gamemode, 0, 7);
-    m_modeLabel->setString(MODE_NAMES[mode]);
-    m_idLabel->setString(std::to_string(m_cfg.iconID).c_str());
-    m_col1Label->setString(std::to_string(m_cfg.primaryColor).c_str());
-    m_col2Label->setString(std::to_string(m_cfg.secondaryColor).c_str());
-    m_glowLabel->setString(std::to_string(m_cfg.glowColor).c_str());
-
     applyIconStyle(m_preview, m_cfg);
     m_preview->setScale(m_cfg.isMini ? 0.72f : 1.2f);
 
     if (m_gameLayer) {
-        auto* syncLayer = reinterpret_cast<IconSyncBaseLayer*>(m_gameLayer);
+        auto* syncLayer = static_cast<IconSyncBaseLayer*>(m_gameLayer);
         syncLayer->m_fields->m_configs[m_targetUID] = m_cfg;
         syncLayer->m_fields->m_dirty = true;
         syncLayer->m_fields->m_forceRefresh = true;
@@ -408,19 +505,16 @@ class $modify(PlaceIconEditorUI, EditorUI) {
     bool init(LevelEditorLayer* editorLayer) {
         if (!EditorUI::init(editorLayer)) return false;
 
-        if (m_createButtonBars && m_createButtonBars->count() > 8) {
-            if (auto* orbsBar = typeinfo_cast<EditButtonBar*>(m_createButtonBars->objectAtIndex(8))) {
+        if (m_createButtonBars && m_createButtonBars->count() > 5) {
+            if (auto* orbsBar = typeinfo_cast<EditButtonBar*>(m_createButtonBars->objectAtIndex(5))) {
                 auto preview = SimplePlayer::create(GameManager::sharedState()->getPlayerFrame());
                 preview->setScale(0.75f);
 
-                auto btn = this->getCreateBtn(ANCHOR_OBJ_ID, 4);
-                if (auto* btnSpr = btn->getNormalImage()) {
-                    btnSpr->removeAllChildren();
-                    preview->setPosition(btnSpr->getContentSize() / 2.f);
-                    btnSpr->addChild(preview);
-                }
+                auto btnSpr = ButtonSprite::create(preview, 32, true, 32, "GJ_button_01.png", 1.f);
+                auto btn = CCMenuItemSpriteExtra::create(
+                    btnSpr, this, menu_selector(PlaceIconEditorUI::onPlaceCustomIcon)
+                );
 
-                btn->setTarget(this, menu_selector(PlaceIconEditorUI::onPlaceCustomIcon));
                 if (orbsBar->m_buttonArray) {
                     orbsBar->m_buttonArray->addObject(btn);
                     orbsBar->reloadItems(
@@ -437,9 +531,17 @@ class $modify(PlaceIconEditorUI, EditorUI) {
         if (!m_editorLayer || !m_editorLayer->m_level) return;
 
         auto winSize = CCDirector::sharedDirector()->getWinSize();
-        auto center = m_editorLayer->m_objectLayer->convertToNodeSpace(winSize / 2.f);
-        auto* obj = m_editorLayer->createObject(ANCHOR_OBJ_ID, center, true);
+        auto rawCenter = m_editorLayer->m_objectLayer->convertToNodeSpace(winSize / 2.f);
+
+        CCPoint snapped = {
+            std::floor(rawCenter.x / 30.f) * 30.f + 15.f,
+            std::floor(rawCenter.y / 30.f) * 30.f + 15.f
+        };
+
+        auto* obj = m_editorLayer->createObject(ANCHOR_OBJ_ID, snapped, true);
         if (!obj) return;
+
+        obj->m_isNoTouch = true;
 
         auto gm = GameManager::sharedState();
         PlacedIconConfig cfg;
@@ -449,7 +551,7 @@ class $modify(PlaceIconEditorUI, EditorUI) {
         cfg.glowColor = gm->getPlayerGlowColor();
         cfg.hasGlow = gm->getPlayerGlow();
 
-        auto* syncLayer = reinterpret_cast<IconSyncBaseLayer*>(static_cast<GJBaseGameLayer*>(m_editorLayer));
+        auto* syncLayer = static_cast<IconSyncBaseLayer*>(static_cast<GJBaseGameLayer*>(m_editorLayer));
         syncLayer->ensureLoaded();
         syncLayer->m_fields->m_configs[obj->m_uniqueID] = cfg;
         syncLayer->m_fields->m_coordKeys[obj->m_uniqueID] = getCoordKey(obj);
@@ -462,7 +564,7 @@ class $modify(PlaceIconEditorUI, EditorUI) {
     void editObject(CCObject* sender) {
         if (m_selectedObject && m_selectedObject->m_objectID == ANCHOR_OBJ_ID &&
             m_editorLayer && m_editorLayer->m_level) {
-            auto* syncLayer = reinterpret_cast<IconSyncBaseLayer*>(static_cast<GJBaseGameLayer*>(m_editorLayer));
+            auto* syncLayer = static_cast<IconSyncBaseLayer*>(static_cast<GJBaseGameLayer*>(m_editorLayer));
             syncLayer->ensureLoaded();
 
             int uid = m_selectedObject->m_uniqueID;
