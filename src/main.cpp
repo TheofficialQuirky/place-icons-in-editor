@@ -408,8 +408,8 @@ class $modify(PlaceIconEditorUI, EditorUI) {
     bool init(LevelEditorLayer* editorLayer) {
         if (!EditorUI::init(editorLayer)) return false;
 
-        if (m_buildTabs && m_buildTabs->count() > 8) {
-            if (auto* orbsBar = typeinfo_cast<EditButtonBar*>(m_buildTabs->objectAtIndex(8))) {
+        if (m_createButtonBars && m_createButtonBars->count() > 8) {
+            if (auto* orbsBar = typeinfo_cast<EditButtonBar*>(m_createButtonBars->objectAtIndex(8))) {
                 auto preview = SimplePlayer::create(GameManager::sharedState()->getPlayerFrame());
                 preview->setScale(0.75f);
 
