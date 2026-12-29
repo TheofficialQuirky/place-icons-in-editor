@@ -19,9 +19,6 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
         obj->m_isNoTouch = true;
         obj->m_isHide = true;
         obj->setOpacity(0);
-        if (auto frame = CCSpriteFrameCache::sharedSpriteFrameCache()->spriteFrameByName("emptyFrame.png")) {
-            obj->setDisplayFrame(frame);
-        }
     }
     void syncSpriteTransform(TrackedIcon& item) {
         if (!item.anchor || !item.sprite) return;
@@ -122,11 +119,22 @@ class $modify(PlaceIconPlayLayer, PlayLayer) {
         return true;
     }
 };
+static bool s_placingCustomIcon = false;
 class $modify(PlaceIconEditorLayer, LevelEditorLayer) {
     bool init(GJGameLevel* level, bool noUI) {
+        s_placingCustomIcon = false;
         if (!LevelEditorLayer::init(level, noUI)) return false;
         static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(this))->loadSavedIconsForLevel();
         return true;
+    }
+    GameObject* createObject(int objectID, CCPoint position, bool noUndo) {
+        auto* obj = LevelEditorLayer::createObject(objectID, position, noUndo);
+        if (obj && objectID == ANCHOR_OBJ_ID && s_placingCustomIcon) {
+            auto* sync = static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(this));
+            sync->attachIcon(obj, PlacedIconConfig{});
+            sync->saveAllIcons();
+        }
+        return obj;
     }
     void addSpecial(GameObject* obj) {
         LevelEditorLayer::addSpecial(obj);
@@ -157,7 +165,7 @@ class $modify(PlaceIconEditorLayer, LevelEditorLayer) {
 };
 class $modify(PlaceIconEditorUI, EditorUI) {
     struct Fields {
-        bool m_placingCustomIcon = false;
+        Ref<CreateMenuItem> m_customBtn;
     };
     IconSyncLayer* syncLayer() {
         return static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(m_editorLayer));
@@ -166,8 +174,8 @@ class $modify(PlaceIconEditorUI, EditorUI) {
         if (!EditorUI::init(editorLayer)) return false;
         if (m_createButtonBars && m_createButtonBars->count() > 5) {
             if (auto* orbsBar = typeinfo_cast<EditButtonBar*>(m_createButtonBars->objectAtIndex(5))) {
-                auto btn = this->getCreateBtn(ANCHOR_OBJ_ID, 4);
-                btn->setTag(ANCHOR_OBJ_ID);
+                auto* btn = this->getCreateBtn(ANCHOR_OBJ_ID, 4);
+                m_fields->m_customBtn = btn;
                 if (auto* btnSpr = typeinfo_cast<ButtonSprite*>(btn->getNormalImage())) {
                     if (btnSpr->m_subSprite) btnSpr->m_subSprite->setVisible(false);
                     auto preview = SimplePlayer::create(1);
@@ -176,36 +184,24 @@ class $modify(PlaceIconEditorUI, EditorUI) {
                     preview->setPosition(btnSpr->getContentSize() / 2.f);
                     btnSpr->addChild(preview);
                 }
-                btn->setTarget(this, menu_selector(PlaceIconEditorUI::onSelectCustomIconTool));
                 if (orbsBar->m_buttonArray) {
                     orbsBar->m_buttonArray->addObject(btn);
                     orbsBar->reloadItems(
                         GameManager::sharedState()->getIntGameVariable("0049"),
                         GameManager::sharedState()->getIntGameVariable("0050")
                     );
+                    if (orbsBar->m_scrollLayer) {
+                        orbsBar->m_scrollLayer->moveToPage(0);
+                    }
                 }
             }
         }
         return true;
     }
-    void onSelectCustomIconTool(CCObject* sender) {
-        m_fields->m_placingCustomIcon = true;
-        this->onCreateButton(sender);
-    }
     void onCreateButton(CCObject* sender) {
-        if (sender && sender->getTag() != ANCHOR_OBJ_ID) {
-            m_fields->m_placingCustomIcon = false;
-        }
+        bool isOurs = (sender && sender == m_fields->m_customBtn);
         EditorUI::onCreateButton(sender);
-    }
-    GameObject* createObject(int objectID, CCPoint position) {
-        auto* obj = EditorUI::createObject(objectID, position);
-        if (obj && objectID == ANCHOR_OBJ_ID && m_fields->m_placingCustomIcon && m_editorLayer) {
-            auto* sync = this->syncLayer();
-            sync->attachIcon(obj, PlacedIconConfig{});
-            sync->saveAllIcons();
-        }
-        return obj;
+        s_placingCustomIcon = isOurs && (m_selectedObjectIndex == ANCHOR_OBJ_ID);
     }
     void moveObject(GameObject* obj, CCPoint offset) {
         EditorUI::moveObject(obj, offset);
