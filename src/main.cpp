@@ -72,11 +72,11 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
             this->syncSpriteTransform(item);
         }
     }
-    bool hasIconAtPosition(CCPoint pos) {
+    bool hasIconAtPosition(CCPoint pos, int ignoreUID = -1) {
         int tx = static_cast<int>(std::round(pos.x * 10.f));
         int ty = static_cast<int>(std::round(pos.y * 10.f));
         for (auto const& [uid, item] : m_fields->m_icons) {
-            if (!item.anchor || !item.anchor->getParent()) continue;
+            if (uid == ignoreUID || !item.anchor || !item.anchor->getParent()) continue;
             int ix = static_cast<int>(std::round(item.anchor->getPositionX() * 10.f));
             int iy = static_cast<int>(std::round(item.anchor->getPositionY() * 10.f));
             if (ix == tx && iy == ty) return true;
@@ -304,15 +304,21 @@ class $modify(PlaceIconEditorUI, EditorUI) {
     }
     GameObject* createObject(int objectID, CCPoint position) {
         bool isCustom = (objectID == CUSTOM_BTN_ID);
-        bool alreadyOccupied = isCustom && m_editorLayer && this->syncLayer()->hasIconAtPosition(position);
         int realID = isCustom ? ANCHOR_OBJ_ID : objectID;
         auto* obj = EditorUI::createObject(realID, position);
         if (obj && isCustom && m_editorLayer) {
-            if (alreadyOccupied) {
-                m_editorLayer->removeSpecial(obj);
+            auto* sync = this->syncLayer();
+            sync->hideAnchor(obj);
+            if (sync->hasIconAtPosition(obj->getPosition(), obj->m_uniqueID)) {
+                Ref<LevelEditorLayer> layer = m_editorLayer;
+                Ref<GameObject> dup = obj;
+                Loader::get()->queueInMainThread([layer, dup]() {
+                    if (layer && dup && dup->getParent()) {
+                        layer->removeObject(dup, true);
+                    }
+                });
                 return obj;
             }
-            auto* sync = this->syncLayer();
             sync->attachIcon(obj, PlacedIconConfig{});
             sync->saveAllIcons();
         }
