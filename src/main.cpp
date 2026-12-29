@@ -3,6 +3,7 @@
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/LevelEditorLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
+using namespace geode::prelude;
 struct TrackedIcon {
     Ref<GameObject> anchor;
     Ref<SimplePlayer> sprite;
@@ -11,6 +12,8 @@ struct TrackedIcon {
 class $modify(IconSyncLayer, GJBaseGameLayer) {
     struct Fields {
         std::unordered_map<int, TrackedIcon> m_icons;
+        std::unordered_map<int, PlacedIconConfig> m_history;
+        LevelIconMap m_savedCache;
     };
     void hideAnchor(GameObject* obj) {
         obj->m_isNoTouch = true;
@@ -35,6 +38,7 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
         auto& item = m_fields->m_icons[obj->m_uniqueID];
         item.anchor = obj;
         item.cfg = cfg;
+        m_fields->m_history[obj->m_uniqueID] = cfg;
         if (!item.sprite) {
             auto sp = SimplePlayer::create(cfg.iconID);
             m_objectLayer->addChild(sp, obj->getZOrder() + 1);
@@ -46,6 +50,7 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
     void detachIcon(int uid) {
         auto it = m_fields->m_icons.find(uid);
         if (it == m_fields->m_icons.end()) return;
+        m_fields->m_history[uid] = it->second.cfg;
         if (it->second.sprite && it->second.sprite->getParent()) {
             it->second.sprite->removeFromParent();
         }
@@ -53,12 +58,12 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
     }
     void loadSavedIconsForLevel() {
         if (!m_objects || !m_level) return;
-        auto saved = Mod::get()->getSavedValue<LevelIconMap>(getLevelKey(m_level), LevelIconMap{});
-        if (saved.empty()) return;
+        m_fields->m_savedCache = Mod::get()->getSavedValue<LevelIconMap>(getLevelKey(m_level), LevelIconMap{});
+        if (m_fields->m_savedCache.empty()) return;
         for (auto* obj : CCArrayExt<GameObject*>(m_objects)) {
             if (!obj || obj->m_objectID != ANCHOR_OBJ_ID) continue;
-            auto it = saved.find(getCoordKey(obj));
-            if (it != saved.end()) {
+            auto it = m_fields->m_savedCache.find(getCoordKey(obj));
+            if (it != m_fields->m_savedCache.end()) {
                 this->attachIcon(obj, it->second);
             }
         }
@@ -71,11 +76,13 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
                 out[getCoordKey(item.anchor)] = item.cfg;
             }
         }
+        m_fields->m_savedCache = out;
         Mod::get()->setSavedValue(getLevelKey(m_level), out);
     }
     void update(float dt) {
         GJBaseGameLayer::update(dt);
         for (auto& [uid, item] : m_fields->m_icons) {
+            if (item.anchor) this->hideAnchor(item.anchor);
             this->syncSpriteTransform(item);
         }
     }
@@ -109,8 +116,8 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
     }
 };
 class $modify(PlaceIconPlayLayer, PlayLayer) {
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
+        if (!PlayLayer::init(level, dontCreateObjects)) return false;
         static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(this))->loadSavedIconsForLevel();
         return true;
     }
@@ -120,6 +127,22 @@ class $modify(PlaceIconEditorLayer, LevelEditorLayer) {
         if (!LevelEditorLayer::init(level, noUI)) return false;
         static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(this))->loadSavedIconsForLevel();
         return true;
+    }
+    void addSpecial(GameObject* obj) {
+        LevelEditorLayer::addSpecial(obj);
+        if (!obj || obj->m_objectID != ANCHOR_OBJ_ID) return;
+        auto* sync = static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(this));
+        auto histIt = sync->m_fields->m_history.find(obj->m_uniqueID);
+        if (histIt != sync->m_fields->m_history.end()) {
+            sync->attachIcon(obj, histIt->second);
+            sync->saveAllIcons();
+            return;
+        }
+        auto savedIt = sync->m_fields->m_savedCache.find(getCoordKey(obj));
+        if (savedIt != sync->m_fields->m_savedCache.end()) {
+            sync->attachIcon(obj, savedIt->second);
+            sync->saveAllIcons();
+        }
     }
     void removeSpecial(GameObject* obj) {
         if (obj && obj->m_objectID == ANCHOR_OBJ_ID) {
@@ -190,6 +213,7 @@ class $modify(PlaceIconEditorUI, EditorUI) {
             auto* sync = this->syncLayer();
             auto it = sync->m_fields->m_icons.find(obj->m_uniqueID);
             if (it != sync->m_fields->m_icons.end()) {
+                sync->hideAnchor(obj);
                 sync->syncSpriteTransform(it->second);
                 sync->saveAllIcons();
             }
@@ -201,9 +225,32 @@ class $modify(PlaceIconEditorUI, EditorUI) {
             auto* sync = this->syncLayer();
             auto it = sync->m_fields->m_icons.find(obj->m_uniqueID);
             if (it != sync->m_fields->m_icons.end()) {
+                sync->hideAnchor(obj);
                 sync->syncSpriteTransform(it->second);
                 sync->saveAllIcons();
             }
+        }
+    }
+    void undoLastAction(CCObject* sender) {
+        EditorUI::undoLastAction(sender);
+        if (m_editorLayer) {
+            auto* sync = this->syncLayer();
+            for (auto& [uid, item] : sync->m_fields->m_icons) {
+                if (item.anchor) sync->hideAnchor(item.anchor);
+                sync->syncSpriteTransform(item);
+            }
+            sync->saveAllIcons();
+        }
+    }
+    void redoLastAction(CCObject* sender) {
+        EditorUI::redoLastAction(sender);
+        if (m_editorLayer) {
+            auto* sync = this->syncLayer();
+            for (auto& [uid, item] : sync->m_fields->m_icons) {
+                if (item.anchor) sync->hideAnchor(item.anchor);
+                sync->syncSpriteTransform(item);
+            }
+            sync->saveAllIcons();
         }
     }
     void editObject(CCObject* sender) {
