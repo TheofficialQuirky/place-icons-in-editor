@@ -43,7 +43,8 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
         this->hideAnchor(item.anchor);
         float mult = item.cfg.isMini ? 0.6f : 1.0f;
         item.sprite->setPosition(item.anchor->getPosition());
-        item.sprite->setRotation(item.anchor->getRotation());
+        item.sprite->setRotationX(item.anchor->getRotationX());
+        item.sprite->setRotationY(item.anchor->getRotationY());
         item.sprite->setScaleX(item.anchor->getScaleX() * mult * (item.anchor->isFlipX() ? -1.f : 1.f));
         item.sprite->setScaleY(item.anchor->getScaleY() * mult * (item.anchor->isFlipY() ? -1.f : 1.f));
         if (item.sprite->getZOrder() != item.anchor->getZOrder() + 1) {
