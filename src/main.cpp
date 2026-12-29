@@ -19,7 +19,6 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
     void hideAnchor(GameObject* obj) {
         obj->m_isNoTouch = true;
         obj->m_isHide = true;
-        obj->setOpacity(0);
         obj->setVisible(false);
         if (auto* textObj = typeinfo_cast<TextGameObject*>(obj)) {
             textObj->updateTextObject("", false);
@@ -29,15 +28,36 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
             obj->m_colorSprite->setVisible(false);
         }
     }
+    void setPlayerOpacity(SimplePlayer* sp, GLubyte opacity) {
+        if (!sp) return;
+        sp->setOpacity(opacity);
+        if (sp->m_firstLayer) sp->m_firstLayer->setOpacity(opacity);
+        if (sp->m_secondLayer) sp->m_secondLayer->setOpacity(opacity);
+        if (sp->m_detailSprite) sp->m_detailSprite->setOpacity(opacity);
+        if (sp->m_outlineSprite) sp->m_outlineSprite->setOpacity(opacity);
+        if (sp->m_birdDome) sp->m_birdDome->setOpacity(opacity);
+    }
     void syncSpriteTransform(TrackedIcon& item) {
         if (!item.anchor || !item.sprite) return;
+        GLubyte anchorAlpha = item.anchor->getOpacity();
         this->hideAnchor(item.anchor);
         float mult = item.cfg.isMini ? 0.6f : 1.0f;
         item.sprite->setPosition(item.anchor->getPosition());
         item.sprite->setRotation(item.anchor->getRotation());
         item.sprite->setScaleX(item.anchor->getScaleX() * mult * (item.anchor->isFlipX() ? -1.f : 1.f));
         item.sprite->setScaleY(item.anchor->getScaleY() * mult * (item.anchor->isFlipY() ? -1.f : 1.f));
-        item.sprite->setVisible(true);
+        if (item.sprite->getZOrder() != item.anchor->getZOrder() + 1) {
+            item.sprite->setZOrder(item.anchor->getZOrder() + 1);
+        }
+        bool toggledOff = item.anchor->m_isGroupDisabled;
+        item.sprite->setVisible(!toggledOff);
+        GLubyte targetAlpha = m_isEditor ? 255 : anchorAlpha;
+        if (m_isEditor && m_currentLayer != -1) {
+            bool onActiveLayer = (item.anchor->m_editorLayer == m_currentLayer) ||
+                (item.anchor->m_editorLayer2 != 0 && item.anchor->m_editorLayer2 == m_currentLayer);
+            if (!onActiveLayer) targetAlpha = 60;
+        }
+        this->setPlayerOpacity(item.sprite, targetAlpha);
     }
     void syncAllTracked() {
         for (auto& [uid, item] : m_fields->m_icons) {
@@ -152,6 +172,18 @@ class $modify(HideAnchorGameObject, GameObject) {
             }
         }
     }
+    void setVisible(bool visible) {
+        if (visible && m_objectID == ANCHOR_OBJ_ID) {
+            if (auto* base = GJBaseGameLayer::get()) {
+                auto* sync = static_cast<IconSyncLayer*>(base);
+                if (sync->m_fields->m_icons.contains(m_uniqueID)) {
+                    GameObject::setVisible(false);
+                    return;
+                }
+            }
+        }
+        GameObject::setVisible(visible);
+    }
 };
 class $modify(PlaceIconPlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool dontCreateObjects) {
@@ -160,8 +192,10 @@ class $modify(PlaceIconPlayLayer, PlayLayer) {
         return true;
     }
 };
+static std::optional<PlacedIconConfig> s_pendingPasteCfg = std::nullopt;
 class $modify(PlaceIconEditorLayer, LevelEditorLayer) {
     bool init(GJGameLevel* level, bool noUI) {
+        s_pendingPasteCfg = std::nullopt;
         if (!LevelEditorLayer::init(level, noUI)) return false;
         static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(this))->loadSavedIconsForLevel();
         return true;
@@ -170,6 +204,10 @@ class $modify(PlaceIconEditorLayer, LevelEditorLayer) {
         LevelEditorLayer::addSpecial(obj);
         if (!obj || obj->m_objectID != ANCHOR_OBJ_ID) return;
         auto* sync = static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(this));
+        if (s_pendingPasteCfg.has_value()) {
+            sync->attachIcon(obj, *s_pendingPasteCfg);
+            return;
+        }
         auto histIt = sync->m_fields->m_history.find(obj->m_uniqueID);
         if (histIt != sync->m_fields->m_history.end()) {
             sync->attachIcon(obj, histIt->second);
@@ -226,6 +264,12 @@ class $modify(PlaceIconEditorUI, EditorUI) {
         }
         return true;
     }
+    void update(float dt) {
+        EditorUI::update(dt);
+        if (m_editorLayer) {
+            this->syncLayer()->syncAllTracked();
+        }
+    }
     GameObject* createObject(int objectID, CCPoint position) {
         bool isCustom = (objectID == CUSTOM_BTN_ID);
         if (isCustom && m_editorLayer && this->syncLayer()->hasIconAtPosition(position)) {
@@ -279,23 +323,19 @@ class $modify(PlaceIconEditorUI, EditorUI) {
         }
     }
     CCArray* pasteObjects(std::string str, bool keepGroups, bool keepColor) {
-        PlacedIconConfig copiedCfg;
-        bool hasCopiedCfg = false;
         if (m_editorLayer) {
             auto* sync = this->syncLayer();
             if (m_selectedObject && m_selectedObject->m_objectID == ANCHOR_OBJ_ID) {
                 auto it = sync->m_fields->m_icons.find(m_selectedObject->m_uniqueID);
                 if (it != sync->m_fields->m_icons.end()) {
-                    copiedCfg = it->second.cfg;
-                    hasCopiedCfg = true;
+                    s_pendingPasteCfg = it->second.cfg;
                 }
             } else if (m_selectedObjects) {
                 for (auto* sel : CCArrayExt<GameObject*>(m_selectedObjects)) {
                     if (sel && sel->m_objectID == ANCHOR_OBJ_ID) {
                         auto it = sync->m_fields->m_icons.find(sel->m_uniqueID);
                         if (it != sync->m_fields->m_icons.end()) {
-                            copiedCfg = it->second.cfg;
-                            hasCopiedCfg = true;
+                            s_pendingPasteCfg = it->second.cfg;
                             break;
                         }
                     }
@@ -303,17 +343,9 @@ class $modify(PlaceIconEditorUI, EditorUI) {
             }
         }
         auto* pasted = EditorUI::pasteObjects(str, keepGroups, keepColor);
+        s_pendingPasteCfg = std::nullopt;
         if (pasted && m_editorLayer) {
-            auto* sync = this->syncLayer();
-            bool attachedAny = false;
-            for (auto* obj : CCArrayExt<GameObject*>(pasted)) {
-                if (!obj || obj->m_objectID != ANCHOR_OBJ_ID) continue;
-                if (!sync->m_fields->m_icons.contains(obj->m_uniqueID) && hasCopiedCfg) {
-                    sync->attachIcon(obj, copiedCfg);
-                    attachedAny = true;
-                }
-            }
-            if (attachedAny) sync->saveAllIcons();
+            this->syncLayer()->saveAllIcons();
         }
         return pasted;
     }
