@@ -72,7 +72,7 @@ namespace {
             m_gridMenu->removeAllChildren();
             int maxIcons = std::max(1, getMaxIconsForMode(m_gamemode));
             int maxPages = std::max(1, (maxIcons + 26) / 27);
-            m_page = std::clamp(m_page, 0, maxPages - 1);
+            m_page = ((m_page % maxPages) + maxPages) % maxPages;
             int startID = m_page * 27 + 1;
             for (int i = 0; i < 27; ++i) {
                 int id = startID + i;
@@ -88,17 +88,14 @@ namespace {
             m_pageLabel->setString(("Page " + std::to_string(m_page + 1) + " / " + std::to_string(maxPages)).c_str());
         }
         void onPrev(CCObject*) {
-            if (m_page > 0) {
-                m_page--;
-                this->rebuildGrid();
-            }
+            int maxPages = std::max(1, (getMaxIconsForMode(m_gamemode) + 26) / 27);
+            m_page = (m_page - 1 + maxPages) % maxPages;
+            this->rebuildGrid();
         }
         void onNext(CCObject*) {
             int maxPages = std::max(1, (getMaxIconsForMode(m_gamemode) + 26) / 27);
-            if (m_page + 1 < maxPages) {
-                m_page++;
-                this->rebuildGrid();
-            }
+            m_page = (m_page + 1) % maxPages;
+            this->rebuildGrid();
         }
         void onChoose(CCObject* sender) {
             if (m_onPick) m_onPick(sender->getTag());
