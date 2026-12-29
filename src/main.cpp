@@ -38,18 +38,34 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
         if (sp->m_outlineSprite) sp->m_outlineSprite->setOpacity(opacity);
         if (sp->m_birdDome) sp->m_birdDome->setOpacity(opacity);
     }
+    CCNode* targetLayerForAnchor(GameObject* anchor) {
+        if (!anchor) return m_objectLayer;
+        int zLayer = static_cast<int>(anchor->m_zLayer);
+        if (zLayer >= static_cast<int>(ZLayer::T1) && m_aboveObjectLayer) {
+            return m_aboveObjectLayer;
+        }
+        return m_objectLayer;
+    }
     void syncSpriteTransform(TrackedIcon& item) {
         if (!item.anchor || !item.sprite) return;
         GLubyte anchorAlpha = item.anchor->getOpacity();
         this->hideAnchor(item.anchor);
+        CCNode* desiredParent = this->targetLayerForAnchor(item.anchor);
+        if (desiredParent && item.sprite->getParent() != desiredParent) {
+            item.sprite->retain();
+            item.sprite->removeFromParentAndCleanup(false);
+            desiredParent->addChild(item.sprite, item.anchor->getZOrder() + 1);
+            item.sprite->release();
+        }
+        int desiredZ = item.anchor->getZOrder() + 1;
+        if (item.sprite->getZOrder() != desiredZ) {
+            item.sprite->setZOrder(desiredZ);
+        }
         float mult = item.cfg.isMini ? 0.6f : 1.0f;
         item.sprite->setPosition(item.anchor->getPosition());
         item.sprite->setRotation(item.anchor->getRotationX());
         item.sprite->setScaleX(item.anchor->getScaleX() * mult * (item.anchor->isFlipX() ? -1.f : 1.f));
         item.sprite->setScaleY(item.anchor->getScaleY() * mult * (item.anchor->isFlipY() ? -1.f : 1.f));
-        if (item.sprite->getZOrder() != item.anchor->getZOrder() + 1) {
-            item.sprite->setZOrder(item.anchor->getZOrder() + 1);
-        }
         bool toggledOff = item.anchor->m_isGroupDisabled;
         item.sprite->setVisible(!toggledOff);
         GLubyte targetAlpha = m_isEditor ? 255 : anchorAlpha;
@@ -88,7 +104,8 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
         m_fields->m_history[obj->m_uniqueID] = cfg;
         if (!item.sprite) {
             auto sp = SimplePlayer::create(cfg.iconID);
-            m_objectLayer->addChild(sp, obj->getZOrder() + 1);
+            CCNode* parent = this->targetLayerForAnchor(obj);
+            parent->addChild(sp, obj->getZOrder() + 1);
             item.sprite = sp;
         }
         applyIconStyle(item.sprite, cfg);
@@ -187,6 +204,30 @@ class $modify(HideAnchorGameObject, GameObject) {
             }
         }
         GameObject::setVisible(visible);
+    }
+    void setRotation(float rotation) {
+        GameObject::setRotation(rotation);
+        if (m_objectID == ANCHOR_OBJ_ID) {
+            if (auto* base = GJBaseGameLayer::get()) {
+                auto* sync = static_cast<IconSyncLayer*>(base);
+                auto it = sync->m_fields->m_icons.find(m_uniqueID);
+                if (it != sync->m_fields->m_icons.end() && it->second.sprite) {
+                    it->second.sprite->setRotation(rotation);
+                }
+            }
+        }
+    }
+    void setRotationX(float rotationX) {
+        GameObject::setRotationX(rotationX);
+        if (m_objectID == ANCHOR_OBJ_ID) {
+            if (auto* base = GJBaseGameLayer::get()) {
+                auto* sync = static_cast<IconSyncLayer*>(base);
+                auto it = sync->m_fields->m_icons.find(m_uniqueID);
+                if (it != sync->m_fields->m_icons.end() && it->second.sprite) {
+                    it->second.sprite->setRotation(rotationX);
+                }
+            }
+        }
     }
 };
 class $modify(PlaceIconPlayLayer, PlayLayer) {
