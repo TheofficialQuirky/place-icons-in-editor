@@ -38,26 +38,14 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
         if (sp->m_outlineSprite) sp->m_outlineSprite->setOpacity(opacity);
         if (sp->m_birdDome) sp->m_birdDome->setOpacity(opacity);
     }
-    CCNode* targetLayerForAnchor(GameObject* anchor) {
-        if (!anchor) return m_objectLayer;
-        int zLayer = static_cast<int>(anchor->m_zLayer);
-        if (zLayer >= static_cast<int>(ZLayer::T1) && m_aboveObjectLayer) {
-            return m_aboveObjectLayer;
-        }
-        return m_objectLayer;
-    }
     void syncSpriteTransform(TrackedIcon& item) {
         if (!item.anchor || !item.sprite) return;
         GLubyte anchorAlpha = item.anchor->getOpacity();
         this->hideAnchor(item.anchor);
-        CCNode* desiredParent = this->targetLayerForAnchor(item.anchor);
-        if (desiredParent && item.sprite->getParent() != desiredParent) {
-            item.sprite->retain();
-            item.sprite->removeFromParentAndCleanup(false);
-            desiredParent->addChild(item.sprite, item.anchor->getZOrder() + 1);
-            item.sprite->release();
-        }
         int desiredZ = item.anchor->getZOrder() + 1;
+        if (static_cast<int>(item.anchor->m_zLayer) >= static_cast<int>(ZLayer::T1) && m_player1) {
+            desiredZ = std::max(desiredZ, m_player1->getZOrder() + 10);
+        }
         if (item.sprite->getZOrder() != desiredZ) {
             item.sprite->setZOrder(desiredZ);
         }
@@ -104,8 +92,7 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
         m_fields->m_history[obj->m_uniqueID] = cfg;
         if (!item.sprite) {
             auto sp = SimplePlayer::create(cfg.iconID);
-            CCNode* parent = this->targetLayerForAnchor(obj);
-            parent->addChild(sp, obj->getZOrder() + 1);
+            m_objectLayer->addChild(sp, obj->getZOrder() + 1);
             item.sprite = sp;
         }
         applyIconStyle(item.sprite, cfg);
