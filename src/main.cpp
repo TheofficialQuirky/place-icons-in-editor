@@ -52,11 +52,15 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
         bool toggledOff = item.anchor->m_isGroupDisabled;
         item.sprite->setVisible(!toggledOff);
         GLubyte targetAlpha = m_isEditor ? 255 : anchorAlpha;
-        if (m_isEditor && m_currentLayer != -1) {
-            bool onActiveLayer = (item.anchor->m_editorLayer == m_currentLayer) ||
-                (item.anchor->m_editorLayer2 != 0 && item.anchor->m_editorLayer2 == m_currentLayer);
-            if (!onActiveLayer) targetAlpha = 60;
+        if (m_isEditor) {
+            int curLayer = static_cast<LevelEditorLayer*>(static_cast<GJBaseGameLayer*>(this))->m_currentLayer;
+            if (curLayer != -1) {
+                bool onActiveLayer = (item.anchor->m_editorLayer == curLayer) ||
+                    (item.anchor->m_editorLayer2 != 0 && item.anchor->m_editorLayer2 == curLayer);
+                if (!onActiveLayer) targetAlpha = 60;
+            }
         }
+        this->setPlayerOpacity(item.sprite, targetAlpha);
         this->setPlayerOpacity(item.sprite, targetAlpha);
     }
     void syncAllTracked() {
