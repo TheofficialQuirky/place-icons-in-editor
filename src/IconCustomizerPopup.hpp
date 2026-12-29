@@ -7,8 +7,8 @@ protected:
     PlacedIconConfig m_cfg;
     std::function<void(PlacedIconConfig const&)> m_onChanged;
     SimplePlayer* m_preview = nullptr;
-    CCMenu* m_modeMenu = nullptr;
-    CCMenu* m_cardsMenu = nullptr;
+    cocos2d::CCMenu* m_modeMenu = nullptr;
+    cocos2d::CCMenu* m_cardsMenu = nullptr;
     CCMenuItemToggler* m_glowToggle = nullptr;
     bool init(PlacedIconConfig cfg, std::function<void(PlacedIconConfig const&)> onChanged);
     void rebuildSelectors();
