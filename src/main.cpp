@@ -17,6 +17,8 @@ struct PlacedIconConfig {
     int glowColor = 3;
     bool hasGlow = false;
     bool isMini = false;
+
+    bool operator==(PlacedIconConfig const&) const = default;
 };
 
 template <>
