@@ -1,11 +1,10 @@
 #pragma once
 #include <Geode/Geode.hpp>
-#include <algorithm>
-#include <cmath>
-#include <string>
 #include <unordered_map>
-inline constexpr int ANCHOR_OBJ_ID = 211;
-inline constexpr int TOTAL_GD_COLORS = 107;
+using namespace geode::prelude;
+static constexpr int ANCHOR_OBJ_ID = 211;
+static constexpr int CUSTOM_BTN_ID = 8765;
+static constexpr int TOTAL_GD_COLORS = 107;
 struct PlacedIconConfig {
     int gamemode = 0;
     int iconID = 1;
@@ -18,7 +17,7 @@ struct PlacedIconConfig {
 };
 template <>
 struct matjson::Serialize<PlacedIconConfig> {
-    static geode::Result<PlacedIconConfig> fromJson(matjson::Value const& val) {
+    static Result<PlacedIconConfig> fromJson(matjson::Value const& val) {
         PlacedIconConfig cfg;
         cfg.gamemode = val["gamemode"].asInt().unwrapOr(0);
         cfg.iconID = val["iconID"].asInt().unwrapOr(1);
@@ -27,7 +26,7 @@ struct matjson::Serialize<PlacedIconConfig> {
         cfg.glowColor = val["glowColor"].asInt().unwrapOr(3);
         cfg.hasGlow = val["hasGlow"].asBool().unwrapOr(false);
         cfg.isMini = val["isMini"].asBool().unwrapOr(false);
-        return geode::Ok(cfg);
+        return Ok(cfg);
     }
     static matjson::Value toJson(PlacedIconConfig const& cfg) {
         return matjson::makeObject({
@@ -42,7 +41,7 @@ struct matjson::Serialize<PlacedIconConfig> {
     }
 };
 using LevelIconMap = std::unordered_map<std::string, PlacedIconConfig>;
-inline constexpr IconType MODE_TYPES[] = {
+static constexpr IconType MODE_TYPES[] = {
     IconType::Cube, IconType::Ship, IconType::Ball, IconType::Ufo,
     IconType::Wave, IconType::Robot, IconType::Spider, IconType::Swing
 };
