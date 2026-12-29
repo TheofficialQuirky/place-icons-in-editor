@@ -18,12 +18,15 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
     };
     void hideAnchor(GameObject* obj) {
         obj->m_isNoTouch = true;
+        obj->m_isHide = true;
         obj->setOpacity(0);
+        obj->setVisible(false);
         if (auto* textObj = typeinfo_cast<TextGameObject*>(obj)) {
             textObj->updateTextObject("", false);
         }
         if (obj->m_colorSprite) {
             obj->m_colorSprite->setOpacity(0);
+            obj->m_colorSprite->setVisible(false);
         }
     }
     void setPlayerOpacity(SimplePlayer* sp, GLubyte opacity) {
@@ -41,8 +44,7 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
         this->hideAnchor(item.anchor);
         float mult = item.cfg.isMini ? 0.6f : 1.0f;
         item.sprite->setPosition(item.anchor->getPosition());
-        item.sprite->setRotationX(item.anchor->getRotationX());
-        item.sprite->setRotationY(item.anchor->getRotationY());
+        item.sprite->setRotation(item.anchor->getRotationX());
         item.sprite->setScaleX(item.anchor->getScaleX() * mult * (item.anchor->isFlipX() ? -1.f : 1.f));
         item.sprite->setScaleY(item.anchor->getScaleY() * mult * (item.anchor->isFlipY() ? -1.f : 1.f));
         if (item.sprite->getZOrder() != item.anchor->getZOrder() + 1) {
@@ -173,6 +175,18 @@ class $modify(HideAnchorGameObject, GameObject) {
                 }
             }
         }
+    }
+    void setVisible(bool visible) {
+        if (visible && m_objectID == ANCHOR_OBJ_ID) {
+            if (auto* base = GJBaseGameLayer::get()) {
+                auto* sync = static_cast<IconSyncLayer*>(base);
+                if (sync->m_fields->m_icons.contains(m_uniqueID)) {
+                    GameObject::setVisible(false);
+                    return;
+                }
+            }
+        }
+        GameObject::setVisible(visible);
     }
 };
 class $modify(PlaceIconPlayLayer, PlayLayer) {
