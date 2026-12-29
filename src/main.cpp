@@ -262,8 +262,8 @@ class $modify(PlaceIconEditorUI, EditorUI) {
             }
         }
     }
-    void rotateObjects(CCArray* objects, float angle, CCPoint center) {
-        EditorUI::rotateObjects(objects, angle, center);
+    void rotateObjects(CCArray* objects, float angle, CCPoint center, bool lock) {
+        EditorUI::rotateObjects(objects, angle, center, lock);
         if (m_editorLayer) {
             auto* sync = this->syncLayer();
             sync->syncAllTracked();
@@ -278,15 +278,7 @@ class $modify(PlaceIconEditorUI, EditorUI) {
             sync->saveAllIcons();
         }
     }
-    void angleChange(float angle) {
-        EditorUI::angleChange(angle);
-        if (m_editorLayer) {
-            auto* sync = this->syncLayer();
-            sync->syncAllTracked();
-            sync->saveAllIcons();
-        }
-    }
-    CCArray* pasteObjects(gd::string str, bool keepGroups, bool keepColor) {
+    CCArray* pasteObjects(std::string str, bool keepGroups, bool keepColor) {
         PlacedIconConfig copiedCfg;
         bool hasCopiedCfg = false;
         if (m_editorLayer) {
