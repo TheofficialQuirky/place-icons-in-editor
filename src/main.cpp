@@ -19,7 +19,6 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
     void hideAnchor(GameObject* obj) {
         obj->m_isNoTouch = true;
         obj->m_isHide = true;
-        obj->m_isDontDraw = true;
         obj->setOpacity(0);
         obj->setVisible(false);
         if (auto* textObj = typeinfo_cast<TextGameObject*>(obj)) {
@@ -46,8 +45,8 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
         float mult = item.cfg.isMini ? 0.6f : 1.0f;
         float rotX = item.anchor->getRotationX();
         float rotY = item.anchor->getRotationY();
-        if (rotX == 0.f && rotY == 0.f && item.anchor->m_orientedBox) {
-            rotX = item.anchor->m_orientedBox->m_angle;
+        if (rotX == 0.f && rotY == 0.f) {
+            rotX = item.anchor->getObjectRotation();
             rotY = rotX;
         }
         item.sprite->setPosition(item.anchor->getPosition());
