@@ -114,14 +114,17 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
         for (auto const& [uid, item] : m_fields->m_icons) {
             if (!item.anchor || !item.anchor->getParent()) continue;
             bool isWave = (item.cfg.gamemode == 4);
-            float base = isWave ? (item.cfg.isMini ? 6.f : 10.f) : (item.cfg.isMini ? 18.f : 30.f);
-            float hw = (base * std::abs(item.anchor->getScaleX())) / 2.f;
-            float hh = (base * std::abs(item.anchor->getScaleY())) / 2.f;
+            float outerBase = isWave ? (item.cfg.isMini ? 4.8f : 8.f) : (item.cfg.isMini ? 18.f : 30.f);
+            float innerBase = isWave ? (item.cfg.isMini ? 1.2f : 2.f) : (item.cfg.isMini ? 5.4f : 9.f);
+            float hw = (outerBase * std::abs(item.anchor->getScaleX())) / 2.f;
+            float hh = (outerBase * std::abs(item.anchor->getScaleY())) / 2.f;
+            float ihw = (innerBase * std::abs(item.anchor->getScaleX())) / 2.f;
+            float ihh = (innerBase * std::abs(item.anchor->getScaleY())) / 2.f;
             auto pos = item.anchor->getPosition();
             CCPoint outer[4] = {{pos.x - hw, pos.y - hh}, {pos.x - hw, pos.y + hh}, {pos.x + hw, pos.y + hh}, {pos.x + hw, pos.y - hh}};
-            m_debugDrawNode->drawPolygon(outer, 4, {1.f, 0.f, 0.f, 0.15f}, 0.35f, {1.f, 0.f, 0.f, 1.f});
-            CCPoint inner[4] = {{pos.x - hw * 0.3f, pos.y - hh * 0.3f}, {pos.x - hw * 0.3f, pos.y + hh * 0.3f}, {pos.x + hw * 0.3f, pos.y + hh * 0.3f}, {pos.x + hw * 0.3f, pos.y - hh * 0.3f}};
-            m_debugDrawNode->drawPolygon(inner, 4, {0.f, 0.4f, 1.f, 0.25f}, 0.35f, {0.f, 0.5f, 1.f, 1.f});
+            m_debugDrawNode->drawPolygon(outer, 4, {0.f, 0.f, 0.f, 0.f}, 0.25f, {1.f, 0.f, 0.f, 1.f});
+            CCPoint inner[4] = {{pos.x - ihw, pos.y - ihh}, {pos.x - ihw, pos.y + ihh}, {pos.x + ihw, pos.y + ihh}, {pos.x + ihw, pos.y - ihh}};
+            m_debugDrawNode->drawPolygon(inner, 4, {0.f, 0.f, 0.f, 0.f}, 0.25f, {0.f, 0.25f, 1.f, 1.f});
         }
     }
 };
