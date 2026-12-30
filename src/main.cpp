@@ -169,9 +169,11 @@ class $modify(PlaceIconPlayLayer, PlayLayer) {
     }
 };
 static std::optional<PlacedIconConfig> s_pendingPasteCfg = std::nullopt;
+static bool s_placingCustomIcon = false;
 class $modify(PlaceIconEditorLayer, LevelEditorLayer) {
     bool init(GJGameLevel* level, bool noUI) {
         s_pendingPasteCfg = std::nullopt;
+        s_placingCustomIcon = false;
         if (!LevelEditorLayer::init(level, noUI)) return false;
         static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(this))->loadSavedIconsForLevel();
         return true;
@@ -237,7 +239,7 @@ class $modify(PlaceIconEditorUI, EditorUI) {
         if (m_editorLayer) this->syncLayer()->syncAllTracked();
     }
     GameObject* createObject(int objectID, CCPoint position) {
-        bool isCustom = (objectID == CUSTOM_BTN_ID);
+        bool isCustom = (objectID == CUSTOM_BTN_ID) || s_placingCustomIcon;
         auto* obj = EditorUI::createObject(isCustom ? ANCHOR_OBJ_ID : objectID, position);
         if (obj && isCustom && m_editorLayer) {
             auto* sync = this->syncLayer();
@@ -248,8 +250,10 @@ class $modify(PlaceIconEditorUI, EditorUI) {
     }
     void ccTouchMoved(CCTouch* touch, CCEvent* event) {
         bool wasCustom = (m_selectedObjectIndex == CUSTOM_BTN_ID);
+        s_placingCustomIcon = wasCustom;
         if (wasCustom) m_selectedObjectIndex = ANCHOR_OBJ_ID;
         EditorUI::ccTouchMoved(touch, event);
+        s_placingCustomIcon = false;
         if (wasCustom && m_selectedObjectIndex == ANCHOR_OBJ_ID) m_selectedObjectIndex = CUSTOM_BTN_ID;
     }
     void ccTouchEnded(CCTouch* touch, CCEvent* event) {
