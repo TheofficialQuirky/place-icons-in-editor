@@ -119,11 +119,9 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
             float hh = (base * std::abs(item.anchor->getScaleY())) / 2.f;
             auto pos = item.anchor->getPosition();
             CCPoint outer[4] = {{pos.x - hw, pos.y - hh}, {pos.x - hw, pos.y + hh}, {pos.x + hw, pos.y + hh}, {pos.x + hw, pos.y - hh}};
-            m_debugDrawNode->drawPolygon(outer, 4, {1.f, 0.f, 0.f, 0.15f}, 0.75f, {1.f, 0.f, 0.f, 1.f});
-            if (!isWave) {
-                CCPoint inner[4] = {{pos.x - hw * 0.3f, pos.y - hh * 0.3f}, {pos.x - hw * 0.3f, pos.y + hh * 0.3f}, {pos.x + hw * 0.3f, pos.y + hh * 0.3f}, {pos.x + hw * 0.3f, pos.y - hh * 0.3f}};
-                m_debugDrawNode->drawPolygon(inner, 4, {0.f, 0.4f, 1.f, 0.25f}, 0.75f, {0.f, 0.5f, 1.f, 1.f});
-            }
+            m_debugDrawNode->drawPolygon(outer, 4, {1.f, 0.f, 0.f, 0.15f}, 0.35f, {1.f, 0.f, 0.f, 1.f});
+            CCPoint inner[4] = {{pos.x - hw * 0.3f, pos.y - hh * 0.3f}, {pos.x - hw * 0.3f, pos.y + hh * 0.3f}, {pos.x + hw * 0.3f, pos.y + hh * 0.3f}, {pos.x + hw * 0.3f, pos.y - hh * 0.3f}};
+            m_debugDrawNode->drawPolygon(inner, 4, {0.f, 0.4f, 1.f, 0.25f}, 0.35f, {0.f, 0.5f, 1.f, 1.f});
         }
     }
 };
@@ -135,7 +133,11 @@ class $modify(HideAnchorGameObject, GameObject) {
     }
     void selectObject(ccColor3B color) {
         GameObject::selectObject(color);
-        if (auto* sync = this->trackedSync()) sync->hideAnchor(this);
+        if (m_objectID == ANCHOR_OBJ_ID) {
+            if (auto* base = static_cast<IconSyncLayer*>(GJBaseGameLayer::get())) {
+                if (base->m_fields->m_icons.contains(m_uniqueID)) base->hideAnchor(this);
+            }
+        }
     }
     void setVisible(bool visible) {
         if (visible && this->trackedSync()) {
@@ -146,19 +148,27 @@ class $modify(HideAnchorGameObject, GameObject) {
     }
     void setRotation(float rotation) {
         GameObject::setRotation(rotation);
-        if (auto* sync = this->trackedSync()) {
-            if (auto it = sync->m_fields->m_icons.find(m_uniqueID); it != sync->m_fields->m_icons.end() && it->second.sprite) {
-                it->second.sprite->setRotation(rotation);
-            }
-        }
+        if (auto* sync = this->trackedSync()) sync->syncSpriteTransform(sync->m_fields->m_icons[m_uniqueID]);
     }
     void setRotationX(float rotationX) {
         GameObject::setRotationX(rotationX);
-        if (auto* sync = this->trackedSync()) {
-            if (auto it = sync->m_fields->m_icons.find(m_uniqueID); it != sync->m_fields->m_icons.end() && it->second.sprite) {
-                it->second.sprite->setRotation(rotationX);
-            }
-        }
+        if (auto* sync = this->trackedSync()) sync->syncSpriteTransform(sync->m_fields->m_icons[m_uniqueID]);
+    }
+    void setScaleX(float scaleX) {
+        GameObject::setScaleX(scaleX);
+        if (auto* sync = this->trackedSync()) sync->syncSpriteTransform(sync->m_fields->m_icons[m_uniqueID]);
+    }
+    void setScaleY(float scaleY) {
+        GameObject::setScaleY(scaleY);
+        if (auto* sync = this->trackedSync()) sync->syncSpriteTransform(sync->m_fields->m_icons[m_uniqueID]);
+    }
+    void setFlipX(bool flipX) {
+        GameObject::setFlipX(flipX);
+        if (auto* sync = this->trackedSync()) sync->syncSpriteTransform(sync->m_fields->m_icons[m_uniqueID]);
+    }
+    void setFlipY(bool flipY) {
+        GameObject::setFlipY(flipY);
+        if (auto* sync = this->trackedSync()) sync->syncSpriteTransform(sync->m_fields->m_icons[m_uniqueID]);
     }
 };
 class $modify(PlaceIconPlayLayer, PlayLayer) {
@@ -297,7 +307,15 @@ class $modify(PlaceIconEditorUI, EditorUI) {
         }
         auto* pasted = EditorUI::pasteObjects(str, keepGroups, keepColor);
         s_pendingPasteCfg = std::nullopt;
-        if (pasted && m_editorLayer) this->syncLayer()->saveAllIcons();
+        if (pasted && m_editorLayer) {
+            auto* sync = this->syncLayer();
+            for (auto* obj : CCArrayExt<GameObject*>(pasted)) {
+                if (obj && obj->m_objectID == ANCHOR_OBJ_ID && sync->m_fields->m_icons.contains(obj->m_uniqueID)) {
+                    sync->hideAnchor(obj);
+                }
+            }
+            sync->saveAllIcons();
+        }
         return pasted;
     }
     void undoLastAction(CCObject* sender) {
