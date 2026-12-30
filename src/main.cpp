@@ -186,10 +186,6 @@ class $modify(PlaceIconEditorLayer, LevelEditorLayer) {
         LevelEditorLayer::addSpecial(obj);
         if (!obj || obj->m_objectID != ANCHOR_OBJ_ID) return;
         auto* sync = static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(this));
-        if (sync->m_fields->m_pendingDeletes.contains(obj->m_uniqueID)) {
-            sync->hideAnchor(obj);
-            return;
-        }
         if (s_pendingPasteCfg.has_value()) {
             sync->attachIcon(obj, *s_pendingPasteCfg);
         } else if (auto histIt = sync->m_fields->m_history.find(obj->m_uniqueID); histIt != sync->m_fields->m_history.end()) {
@@ -203,7 +199,6 @@ class $modify(PlaceIconEditorLayer, LevelEditorLayer) {
     void removeSpecial(GameObject* obj) {
         if (obj && obj->m_objectID == ANCHOR_OBJ_ID) {
             auto* sync = static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(this));
-            sync->m_fields->m_pendingDeletes.erase(obj->m_uniqueID);
             if (sync->m_fields->m_icons.contains(obj->m_uniqueID)) {
                 sync->detachIcon(obj->m_uniqueID);
                 sync->saveAllIcons();
