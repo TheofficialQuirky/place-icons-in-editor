@@ -178,10 +178,18 @@ class $modify(PlaceIconEditorLayer, LevelEditorLayer) {
         static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(this))->loadSavedIconsForLevel();
         return true;
     }
+    void onStopPlaytest() {
+        LevelEditorLayer::onStopPlaytest();
+        static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(this))->syncAllTracked();
+    }
     void addSpecial(GameObject* obj) {
         LevelEditorLayer::addSpecial(obj);
         if (!obj || obj->m_objectID != ANCHOR_OBJ_ID) return;
         auto* sync = static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(this));
+        if (sync->m_fields->m_pendingDeletes.contains(obj->m_uniqueID)) {
+            sync->hideAnchor(obj);
+            return;
+        }
         if (s_pendingPasteCfg.has_value()) {
             sync->attachIcon(obj, *s_pendingPasteCfg);
         } else if (auto histIt = sync->m_fields->m_history.find(obj->m_uniqueID); histIt != sync->m_fields->m_history.end()) {
@@ -195,6 +203,7 @@ class $modify(PlaceIconEditorLayer, LevelEditorLayer) {
     void removeSpecial(GameObject* obj) {
         if (obj && obj->m_objectID == ANCHOR_OBJ_ID) {
             auto* sync = static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(this));
+            sync->m_fields->m_pendingDeletes.erase(obj->m_uniqueID);
             if (sync->m_fields->m_icons.contains(obj->m_uniqueID)) {
                 sync->detachIcon(obj->m_uniqueID);
                 sync->saveAllIcons();
@@ -247,6 +256,16 @@ class $modify(PlaceIconEditorUI, EditorUI) {
             sync->saveAllIcons();
         }
         return obj;
+    }
+    void moveObject(GameObject* obj, CCPoint offset) {
+        EditorUI::moveObject(obj, offset);
+        if (obj && obj->m_objectID == ANCHOR_OBJ_ID && m_editorLayer) {
+            auto* sync = this->syncLayer();
+            if (auto it = sync->m_fields->m_icons.find(obj->m_uniqueID); it != sync->m_fields->m_icons.end()) {
+                sync->syncSpriteTransform(it->second);
+                sync->saveAllIcons();
+            }
+        }
     }
     void ccTouchMoved(CCTouch* touch, CCEvent* event) {
         bool wasCustom = (m_selectedObjectIndex == CUSTOM_BTN_ID);
