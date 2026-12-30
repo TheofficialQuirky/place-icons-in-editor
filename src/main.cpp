@@ -18,7 +18,6 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
     };
     void hideAnchor(GameObject* obj) {
         obj->m_isNoTouch = true;
-        obj->m_isHide = true;
         obj->setOpacity(0);
         obj->setVisible(false);
         if (auto* textObj = typeinfo_cast<TextGameObject*>(obj)) textObj->updateTextObject("", false);
@@ -44,10 +43,12 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
         }
         if (item.sprite->getZOrder() != desiredZ) item.sprite->setZOrder(desiredZ);
         float mult = item.cfg.isMini ? 0.6f : 1.0f;
+        float flipX = (item.anchor->isFlipX() || item.anchor->m_isFlippedX) ? -1.f : 1.f;
+        float flipY = (item.anchor->isFlipY() || item.anchor->m_isFlippedY) ? -1.f : 1.f;
         item.sprite->setPosition(item.anchor->getPosition());
         item.sprite->setRotation(item.anchor->getRotationX());
-        item.sprite->setScaleX(item.anchor->getScaleX() * mult * (item.anchor->isFlipX() ? -1.f : 1.f));
-        item.sprite->setScaleY(item.anchor->getScaleY() * mult * (item.anchor->isFlipY() ? -1.f : 1.f));
+        item.sprite->setScaleX(item.anchor->getScaleX() * mult * flipX);
+        item.sprite->setScaleY(item.anchor->getScaleY() * mult * flipY);
         item.sprite->setVisible(!item.anchor->m_isGroupDisabled);
         GLubyte targetAlpha = m_isEditor ? 255 : anchorAlpha;
         if (m_isEditor) {
@@ -121,13 +122,19 @@ class $modify(HideAnchorGameObject, GameObject) {
             }
         }
     }
+    void hideIfTracked() {
+        if (m_objectID != ANCHOR_OBJ_ID) return;
+        if (auto* sync = getSyncLayer(GJBaseGameLayer::get()); sync && sync->m_fields->m_icons.contains(m_uniqueID)) {
+            sync->hideAnchor(this);
+        }
+    }
+    void activateObject() {
+        GameObject::activateObject();
+        this->hideIfTracked();
+    }
     void selectObject(ccColor3B color) {
         GameObject::selectObject(color);
-        if (m_objectID == ANCHOR_OBJ_ID) {
-            if (auto* sync = getSyncLayer(GJBaseGameLayer::get()); sync && sync->m_fields->m_icons.contains(m_uniqueID)) {
-                sync->hideAnchor(this);
-            }
-        }
+        this->hideIfTracked();
     }
     void setVisible(bool visible) {
         if (visible && m_objectID == ANCHOR_OBJ_ID) {
@@ -138,30 +145,12 @@ class $modify(HideAnchorGameObject, GameObject) {
         }
         GameObject::setVisible(visible);
     }
-    void setRotation(float rotation) {
-        GameObject::setRotation(rotation);
-        this->resyncIfTracked();
-    }
-    void setRotationX(float rotationX) {
-        GameObject::setRotationX(rotationX);
-        this->resyncIfTracked();
-    }
-    void setScaleX(float scaleX) {
-        GameObject::setScaleX(scaleX);
-        this->resyncIfTracked();
-    }
-    void setScaleY(float scaleY) {
-        GameObject::setScaleY(scaleY);
-        this->resyncIfTracked();
-    }
-    void setFlipX(bool flipX) {
-        GameObject::setFlipX(flipX);
-        this->resyncIfTracked();
-    }
-    void setFlipY(bool flipY) {
-        GameObject::setFlipY(flipY);
-        this->resyncIfTracked();
-    }
+    void setRotation(float r) { GameObject::setRotation(r); this->resyncIfTracked(); }
+    void setRotationX(float r) { GameObject::setRotationX(r); this->resyncIfTracked(); }
+    void setScaleX(float s) { GameObject::setScaleX(s); this->resyncIfTracked(); }
+    void setScaleY(float s) { GameObject::setScaleY(s); this->resyncIfTracked(); }
+    void setFlipX(bool f) { GameObject::setFlipX(f); this->resyncIfTracked(); }
+    void setFlipY(bool f) { GameObject::setFlipY(f); this->resyncIfTracked(); }
 };
 class $modify(PlaceIconPlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool dontCreateObjects) {
@@ -214,6 +203,12 @@ class $modify(PlaceIconEditorLayer, LevelEditorLayer) {
     }
 };
 class $modify(PlaceIconEditorUI, EditorUI) {
+    void resyncAndSave() {
+        if (!m_editorLayer) return;
+        auto* sync = getSyncLayer(m_editorLayer);
+        sync->syncAllTracked();
+        sync->saveAllIcons();
+    }
     bool init(LevelEditorLayer* editorLayer) {
         if (!EditorUI::init(editorLayer)) return false;
         if (m_createButtonBars && m_createButtonBars->count() > 5) {
@@ -265,40 +260,16 @@ class $modify(PlaceIconEditorUI, EditorUI) {
     }
     void moveObject(GameObject* obj, CCPoint offset) {
         EditorUI::moveObject(obj, offset);
-        if (obj && obj->m_objectID == ANCHOR_OBJ_ID && m_editorLayer) {
-            auto* sync = getSyncLayer(m_editorLayer);
-            if (auto it = sync->m_fields->m_icons.find(obj->m_uniqueID); it != sync->m_fields->m_icons.end()) {
-                sync->syncSpriteTransform(it->second);
-                sync->saveAllIcons();
-            }
-        }
+        if (obj && obj->m_objectID == ANCHOR_OBJ_ID) this->resyncAndSave();
     }
     void transformObject(GameObject* obj, EditCommand command, bool noSnap) {
         EditorUI::transformObject(obj, command, noSnap);
-        if (obj && obj->m_objectID == ANCHOR_OBJ_ID && m_editorLayer) {
-            auto* sync = getSyncLayer(m_editorLayer);
-            if (auto it = sync->m_fields->m_icons.find(obj->m_uniqueID); it != sync->m_fields->m_icons.end()) {
-                sync->syncSpriteTransform(it->second);
-                sync->saveAllIcons();
-            }
-        }
+        if (obj && obj->m_objectID == ANCHOR_OBJ_ID) this->resyncAndSave();
     }
-    void rotateObjects(CCArray* objects, float angle, CCPoint center, bool lock) {
-        EditorUI::rotateObjects(objects, angle, center, lock);
-        if (m_editorLayer) {
-            auto* sync = getSyncLayer(m_editorLayer);
-            sync->syncAllTracked();
-            sync->saveAllIcons();
-        }
-    }
-    void scaleObjects(CCArray* objects, float scaleX, float scaleY, CCPoint center, ObjectScaleType scaleType, bool relativeScale) {
-        EditorUI::scaleObjects(objects, scaleX, scaleY, center, scaleType, relativeScale);
-        if (m_editorLayer) {
-            auto* sync = getSyncLayer(m_editorLayer);
-            sync->syncAllTracked();
-            sync->saveAllIcons();
-        }
-    }
+    void flipObjectsX(CCArray* objects) { EditorUI::flipObjectsX(objects); this->resyncAndSave(); }
+    void flipObjectsY(CCArray* objects) { EditorUI::flipObjectsY(objects); this->resyncAndSave(); }
+    void rotateObjects(CCArray* objects, float a, CCPoint c, bool l) { EditorUI::rotateObjects(objects, a, c, l); this->resyncAndSave(); }
+    void scaleObjects(CCArray* objects, float sx, float sy, CCPoint c, ObjectScaleType t, bool r) { EditorUI::scaleObjects(objects, sx, sy, c, t, r); this->resyncAndSave(); }
     void ccTouchMoved(CCTouch* touch, CCEvent* event) {
         bool wasCustom = (m_selectedObjectIndex == CUSTOM_BTN_ID);
         s_placingCustomIcon = wasCustom;
@@ -307,21 +278,15 @@ class $modify(PlaceIconEditorUI, EditorUI) {
         s_placingCustomIcon = false;
         if (wasCustom && m_selectedObjectIndex == ANCHOR_OBJ_ID) m_selectedObjectIndex = CUSTOM_BTN_ID;
     }
-    void ccTouchEnded(CCTouch* touch, CCEvent* event) {
-        EditorUI::ccTouchEnded(touch, event);
-        if (m_editorLayer) {
-            auto* sync = getSyncLayer(m_editorLayer);
-            sync->syncAllTracked();
-            sync->saveAllIcons();
-        }
-    }
+    void ccTouchEnded(CCTouch* touch, CCEvent* event) { EditorUI::ccTouchEnded(touch, event); this->resyncAndSave(); }
     CCArray* pasteObjects(std::string str, bool keepGroups, bool keepColor) {
+        std::optional<PlacedIconConfig> capturedCfg = std::nullopt;
         if (m_editorLayer) {
             auto* sync = getSyncLayer(m_editorLayer);
             auto tryCapture = [&](GameObject* obj) {
                 if (!obj || obj->m_objectID != ANCHOR_OBJ_ID) return false;
                 if (auto it = sync->m_fields->m_icons.find(obj->m_uniqueID); it != sync->m_fields->m_icons.end()) {
-                    s_pendingPasteCfg = it->second.cfg;
+                    capturedCfg = it->second.cfg;
                     return true;
                 }
                 return false;
@@ -332,35 +297,26 @@ class $modify(PlaceIconEditorUI, EditorUI) {
                 }
             }
         }
+        s_pendingPasteCfg = capturedCfg;
         auto* pasted = EditorUI::pasteObjects(str, keepGroups, keepColor);
         s_pendingPasteCfg = std::nullopt;
         if (pasted && m_editorLayer) {
             auto* sync = getSyncLayer(m_editorLayer);
             for (auto* obj : CCArrayExt<GameObject*>(pasted)) {
-                if (obj && obj->m_objectID == ANCHOR_OBJ_ID && sync->m_fields->m_icons.contains(obj->m_uniqueID)) {
-                    sync->hideAnchor(obj);
+                if (obj && obj->m_objectID == ANCHOR_OBJ_ID) {
+                    if (capturedCfg.has_value() && !sync->m_fields->m_icons.contains(obj->m_uniqueID)) {
+                        sync->attachIcon(obj, *capturedCfg);
+                    } else if (sync->m_fields->m_icons.contains(obj->m_uniqueID)) {
+                        sync->hideAnchor(obj);
+                    }
                 }
             }
             sync->saveAllIcons();
         }
         return pasted;
     }
-    void undoLastAction(CCObject* sender) {
-        EditorUI::undoLastAction(sender);
-        if (m_editorLayer) {
-            auto* sync = getSyncLayer(m_editorLayer);
-            sync->syncAllTracked();
-            sync->saveAllIcons();
-        }
-    }
-    void redoLastAction(CCObject* sender) {
-        EditorUI::redoLastAction(sender);
-        if (m_editorLayer) {
-            auto* sync = getSyncLayer(m_editorLayer);
-            sync->syncAllTracked();
-            sync->saveAllIcons();
-        }
-    }
+    void undoLastAction(CCObject* sender) { EditorUI::undoLastAction(sender); this->resyncAndSave(); }
+    void redoLastAction(CCObject* sender) { EditorUI::redoLastAction(sender); this->resyncAndSave(); }
     void editObject(CCObject* sender) {
         if (m_selectedObject && m_selectedObject->m_objectID == ANCHOR_OBJ_ID && m_editorLayer) {
             auto* sync = getSyncLayer(m_editorLayer);
