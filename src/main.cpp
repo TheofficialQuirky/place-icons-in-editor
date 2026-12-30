@@ -114,16 +114,22 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
         for (auto const& [uid, item] : m_fields->m_icons) {
             if (!item.anchor || !item.anchor->getParent()) continue;
             bool isWave = (item.cfg.gamemode == 4);
-            float outerBase = isWave ? (item.cfg.isMini ? 4.8f : 8.f) : (item.cfg.isMini ? 18.f : 30.f);
-            float innerBase = isWave ? (item.cfg.isMini ? 1.2f : 2.f) : (item.cfg.isMini ? 5.4f : 9.f);
+            float outerBase = isWave ? (item.cfg.isMini ? 6.f : 10.f) : (item.cfg.isMini ? 18.f : 30.f);
+            float innerBase = isWave ? (item.cfg.isMini ? 1.8f : 3.f) : (item.cfg.isMini ? 5.4f : 9.f);
             float hw = (outerBase * std::abs(item.anchor->getScaleX())) / 2.f;
             float hh = (outerBase * std::abs(item.anchor->getScaleY())) / 2.f;
             float ihw = (innerBase * std::abs(item.anchor->getScaleX())) / 2.f;
             float ihh = (innerBase * std::abs(item.anchor->getScaleY())) / 2.f;
             auto pos = item.anchor->getPosition();
-            CCPoint outer[4] = {{pos.x - hw, pos.y - hh}, {pos.x - hw, pos.y + hh}, {pos.x + hw, pos.y + hh}, {pos.x + hw, pos.y - hh}};
+            float rad = -CC_DEGREES_TO_RADIANS(item.anchor->getRotationX());
+            float c = std::cos(rad);
+            float s = std::sin(rad);
+            auto rot = [&](float dx, float dy) -> CCPoint {
+                return {pos.x + dx * c - dy * s, pos.y + dx * s + dy * c};
+            };
+            CCPoint outer[4] = {rot(-hw, -hh), rot(-hw, hh), rot(hw, hh), rot(hw, -hh)};
             m_debugDrawNode->drawPolygon(outer, 4, {0.f, 0.f, 0.f, 0.f}, 0.25f, {1.f, 0.f, 0.f, 1.f});
-            CCPoint inner[4] = {{pos.x - ihw, pos.y - ihh}, {pos.x - ihw, pos.y + ihh}, {pos.x + ihw, pos.y + ihh}, {pos.x + ihw, pos.y - ihh}};
+            CCPoint inner[4] = {rot(-ihw, -ihh), rot(-ihw, ihh), rot(ihw, ihh), rot(ihw, -ihh)};
             m_debugDrawNode->drawPolygon(inner, 4, {0.f, 0.f, 0.f, 0.f}, 0.25f, {0.f, 0.25f, 1.f, 1.f});
         }
     }
@@ -190,6 +196,10 @@ class $modify(PlaceIconEditorLayer, LevelEditorLayer) {
         if (!LevelEditorLayer::init(level, noUI)) return false;
         static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(this))->loadSavedIconsForLevel();
         return true;
+    }
+    void updateVisibility(float dt) {
+        LevelEditorLayer::updateVisibility(dt);
+        static_cast<IconSyncLayer*>(static_cast<GJBaseGameLayer*>(this))->syncAllTracked();
     }
     void onStopPlaytest() {
         LevelEditorLayer::onStopPlaytest();
