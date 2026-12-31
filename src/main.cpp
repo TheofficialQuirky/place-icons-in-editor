@@ -43,8 +43,8 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
         }
         if (item.sprite->getZOrder() != desiredZ) item.sprite->setZOrder(desiredZ);
         float mult = item.cfg.isMini ? 0.6f : 1.0f;
-        float flipX = (item.anchor->isFlipX() || item.anchor->m_isFlippedX) ? -1.f : 1.f;
-        float flipY = (item.anchor->isFlipY() || item.anchor->m_isFlippedY) ? -1.f : 1.f;
+        float flipX = item.anchor->isFlipX() ? -1.f : 1.f;
+        float flipY = item.anchor->isFlipY() ? -1.f : 1.f;
         item.sprite->setPosition(item.anchor->getPosition());
         item.sprite->setRotation(item.anchor->getRotationX());
         item.sprite->setScaleX(item.anchor->getScaleX() * mult * flipX);
