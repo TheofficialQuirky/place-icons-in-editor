@@ -202,6 +202,7 @@ bool IconCustomizerPopup::init(PlacedIconConfig cfg, std::function<void(PlacedIc
     auto copyBtn = CCMenuItemSpriteExtra::create(copySpr, this, menu_selector(IconCustomizerPopup::onUseMyIcon));
     copyBtn->setPosition({95.f, 0.f});
     bottomMenu->addChild(copyBtn);
+    m_noElasticity = true;
     this->syncUI();
     return true;
 }
