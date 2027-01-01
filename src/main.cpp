@@ -16,19 +16,35 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
         std::unordered_map<int, PlacedIconConfig> m_history;
         LevelIconMap m_savedCache;
     };
-    void hideAnchorMesh(GameObject* obj) {
+    void hideAnchor(GameObject* obj) {
         obj->m_isNoTouch = true;
-        obj->setTextureRect({0.f, 0.f, 0.f, 0.f});
-        if (obj->m_colorSprite) obj->m_colorSprite->setVisible(false);
+        obj->m_isHide = true;
+        obj->setOpacity(0);
+        obj->setVisible(false);
+        if (auto* textObj = typeinfo_cast<TextGameObject*>(obj)) textObj->updateTextObject("", false);
+        if (obj->m_colorSprite) {
+            obj->m_colorSprite->setOpacity(0);
+            obj->m_colorSprite->setVisible(false);
+        }
     }
-    void syncIconVisuals(TrackedIcon& item) {
+    void syncSpriteTransform(TrackedIcon& item) {
         if (!item.anchor || !item.sprite) return;
-        this->hideAnchorMesh(item.anchor);
+        GLubyte anchorAlpha = item.anchor->getOpacity();
+        this->hideAnchor(item.anchor);
+        int desiredZ = item.anchor->getZOrder() + 1;
+        if (static_cast<int>(item.anchor->m_zLayer) >= static_cast<int>(ZLayer::T1) && m_player1) {
+            desiredZ = std::max(desiredZ, m_player1->getZOrder() + 10);
+        }
+        if (item.sprite->getZOrder() != desiredZ) item.sprite->setZOrder(desiredZ);
         float mult = item.cfg.isMini ? 0.6f : 1.0f;
-        item.sprite->setPosition(item.anchor->getContentSize() / 2.f);
-        item.sprite->setScale(mult);
+        float flipX = item.anchor->isFlipX() ? -1.f : 1.f;
+        float flipY = item.anchor->isFlipY() ? -1.f : 1.f;
+        item.sprite->setPosition(item.anchor->getPosition());
+        item.sprite->setRotation(item.anchor->getRotationX());
+        item.sprite->setScaleX(item.anchor->getScaleX() * mult * flipX);
+        item.sprite->setScaleY(item.anchor->getScaleY() * mult * flipY);
         item.sprite->setVisible(!item.anchor->m_isGroupDisabled);
-        GLubyte alpha = m_isEditor ? 255 : item.anchor->getOpacity();
+        GLubyte alpha = m_isEditor ? 255 : anchorAlpha;
         if (m_isEditor) {
             int curLayer = static_cast<LevelEditorLayer*>(static_cast<GJBaseGameLayer*>(this))->m_currentLayer;
             if (curLayer != -1 && item.anchor->m_editorLayer != curLayer &&
@@ -44,27 +60,28 @@ class $modify(IconSyncLayer, GJBaseGameLayer) {
     void syncAllTracked() {
         std::vector<int> dead;
         for (auto& [uid, item] : m_fields->m_icons) {
-            if (!item.anchor || !item.anchor->getParent()) {
+            if (!item.anchor || !item.anchor->getParent() || (m_objects && !m_objects->containsObject(item.anchor))) {
+                if (item.sprite && item.sprite->getParent()) item.sprite->removeFromParent();
                 dead.push_back(uid);
                 continue;
             }
-            this->syncIconVisuals(item);
+            this->syncSpriteTransform(item);
         }
         for (int uid : dead) m_fields->m_icons.erase(uid);
     }
     void attachIcon(GameObject* obj, PlacedIconConfig const& cfg) {
-        if (!obj) return;
-        this->hideAnchorMesh(obj);
+        if (!obj || !m_objectLayer) return;
+        this->hideAnchor(obj);
         auto& item = m_fields->m_icons[obj->m_uniqueID];
         item.anchor = obj;
         item.cfg = cfg;
         m_fields->m_history[obj->m_uniqueID] = cfg;
         if (!item.sprite) {
             item.sprite = SimplePlayer::create(cfg.iconID);
-            obj->addChild(item.sprite, 1);
+            m_objectLayer->addChild(item.sprite, obj->getZOrder() + 1);
         }
         applyIconStyle(item.sprite, cfg);
-        this->syncIconVisuals(item);
+        this->syncSpriteTransform(item);
     }
     void detachIcon(int uid) {
         auto it = m_fields->m_icons.find(uid);
@@ -103,14 +120,37 @@ inline IconSyncLayer* getSyncLayer(GJBaseGameLayer* layer) {
     return static_cast<IconSyncLayer*>(layer);
 }
 class $modify(HideAnchorGameObject, GameObject) {
-    void updateMainColor(ccColor3B const& color) {
-        GameObject::updateMainColor(color);
-        if (m_objectID == ANCHOR_OBJ_ID) {
-            if (auto* sync = getSyncLayer(GJBaseGameLayer::get()); sync && sync->m_fields->m_icons.contains(m_uniqueID)) {
-                sync->hideAnchorMesh(this);
+    void resyncIfTracked() {
+        if (m_objectID != ANCHOR_OBJ_ID) return;
+        if (auto* sync = getSyncLayer(GJBaseGameLayer::get())) {
+            if (auto it = sync->m_fields->m_icons.find(m_uniqueID); it != sync->m_fields->m_icons.end()) {
+                sync->syncSpriteTransform(it->second);
             }
         }
     }
+    void hideIfTracked() {
+        if (m_objectID != ANCHOR_OBJ_ID) return;
+        if (auto* sync = getSyncLayer(GJBaseGameLayer::get()); sync && sync->m_fields->m_icons.contains(m_uniqueID)) {
+            sync->hideAnchor(this);
+        }
+    }
+    void activateObject() { GameObject::activateObject(); this->hideIfTracked(); }
+    void selectObject(ccColor3B color) { GameObject::selectObject(color); this->hideIfTracked(); }
+    void setVisible(bool visible) {
+        if (visible && m_objectID == ANCHOR_OBJ_ID) {
+            if (auto* sync = getSyncLayer(GJBaseGameLayer::get()); sync && sync->m_fields->m_icons.contains(m_uniqueID)) {
+                GameObject::setVisible(false);
+                return;
+            }
+        }
+        GameObject::setVisible(visible);
+    }
+    void setRotation(float r) { GameObject::setRotation(r); this->resyncIfTracked(); }
+    void setRotationX(float r) { GameObject::setRotationX(r); this->resyncIfTracked(); }
+    void setScaleX(float s) { GameObject::setScaleX(s); this->resyncIfTracked(); }
+    void setScaleY(float s) { GameObject::setScaleY(s); this->resyncIfTracked(); }
+    void setFlipX(bool f) { GameObject::setFlipX(f); this->resyncIfTracked(); }
+    void setFlipY(bool f) { GameObject::setFlipY(f); this->resyncIfTracked(); }
 };
 class $modify(PlaceIconPlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool dontCreateObjects) {
@@ -226,6 +266,14 @@ class $modify(PlaceIconEditorUI, EditorUI) {
         EditorUI::transformObject(obj, command, noSnap);
         if (obj && obj->m_objectID == ANCHOR_OBJ_ID) this->resyncAndSave();
     }
+    void rotateObjects(CCArray* objects, float angle, CCPoint center, bool lock) {
+        EditorUI::rotateObjects(objects, angle, center, lock);
+        this->resyncAndSave();
+    }
+    void scaleObjects(CCArray* objects, float scaleX, float scaleY, CCPoint center, ObjectScaleType scaleType, bool relativeScale) {
+        EditorUI::scaleObjects(objects, scaleX, scaleY, center, scaleType, relativeScale);
+        this->resyncAndSave();
+    }
     void ccTouchMoved(CCTouch* touch, CCEvent* event) {
         bool wasCustom = (m_selectedObjectIndex == CUSTOM_BTN_ID);
         s_placingCustomIcon = wasCustom;
@@ -259,8 +307,12 @@ class $modify(PlaceIconEditorUI, EditorUI) {
         if (pasted && m_editorLayer) {
             auto* sync = getSyncLayer(m_editorLayer);
             for (auto* obj : CCArrayExt<GameObject*>(pasted)) {
-                if (obj && obj->m_objectID == ANCHOR_OBJ_ID && capturedCfg.has_value() && !sync->m_fields->m_icons.contains(obj->m_uniqueID)) {
-                    sync->attachIcon(obj, *capturedCfg);
+                if (obj && obj->m_objectID == ANCHOR_OBJ_ID) {
+                    if (capturedCfg.has_value() && !sync->m_fields->m_icons.contains(obj->m_uniqueID)) {
+                        sync->attachIcon(obj, *capturedCfg);
+                    } else if (sync->m_fields->m_icons.contains(obj->m_uniqueID)) {
+                        sync->hideAnchor(obj);
+                    }
                 }
             }
             sync->saveAllIcons();
@@ -270,11 +322,15 @@ class $modify(PlaceIconEditorUI, EditorUI) {
     void undoLastAction(CCObject* sender) { EditorUI::undoLastAction(sender); this->resyncAndSave(); }
     void redoLastAction(CCObject* sender) { EditorUI::redoLastAction(sender); this->resyncAndSave(); }
     void editObject(CCObject* sender) {
-        if (m_selectedObject && m_selectedObject->m_objectID == ANCHOR_OBJ_ID && m_editorLayer) {
+        GameObject* target = m_selectedObject;
+        if (!target && m_selectedObjects && m_selectedObjects->count() == 1) {
+            target = static_cast<GameObject*>(m_selectedObjects->objectAtIndex(0));
+        }
+        if (target && target->m_objectID == ANCHOR_OBJ_ID && m_editorLayer) {
             auto* sync = getSyncLayer(m_editorLayer);
-            if (auto it = sync->m_fields->m_icons.find(m_selectedObject->m_uniqueID); it != sync->m_fields->m_icons.end()) {
+            if (auto it = sync->m_fields->m_icons.find(target->m_uniqueID); it != sync->m_fields->m_icons.end()) {
                 Ref<LevelEditorLayer> editor = m_editorLayer;
-                Ref<GameObject> anchor = m_selectedObject;
+                Ref<GameObject> anchor = target;
                 if (auto* popup = IconCustomizerPopup::create(it->second.cfg, [editor, anchor](PlacedIconConfig const& updated) {
                     if (!editor || !anchor || !anchor->getParent()) return;
                     auto* layer = getSyncLayer(editor);
