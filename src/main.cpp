@@ -266,8 +266,6 @@ class $modify(PlaceIconEditorUI, EditorUI) {
         EditorUI::transformObject(obj, command, noSnap);
         if (obj && obj->m_objectID == ANCHOR_OBJ_ID) this->resyncAndSave();
     }
-    void flipObjectsX(CCArray* objects) { EditorUI::flipObjectsX(objects); this->resyncAndSave(); }
-    void flipObjectsY(CCArray* objects) { EditorUI::flipObjectsY(objects); this->resyncAndSave(); }
     void rotateObjects(CCArray* objects, float a, CCPoint c, bool l) { EditorUI::rotateObjects(objects, a, c, l); this->resyncAndSave(); }
     void scaleObjects(CCArray* objects, float sx, float sy, CCPoint c, ObjectScaleType t, bool r) { EditorUI::scaleObjects(objects, sx, sy, c, t, r); this->resyncAndSave(); }
     void ccTouchMoved(CCTouch* touch, CCEvent* event) {
